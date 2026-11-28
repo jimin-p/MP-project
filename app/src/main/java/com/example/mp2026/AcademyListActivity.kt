@@ -24,7 +24,9 @@ class AcademyListActivity : AuthenticatedActivity() {
         }
 
         viewModel = ViewModelProvider(this)[AcademyViewModel::class.java]
-        val adapter = AcademyAdapter(emptyList())
+        val adapter = AcademyAdapter(emptyList()) { academy ->
+            AcademyDetailActivity.start(this@AcademyListActivity, academy)
+        }
         findViewById<RecyclerView>(R.id.rvAcademyList).apply {
             layoutManager = LinearLayoutManager(this@AcademyListActivity)
             this.adapter = adapter

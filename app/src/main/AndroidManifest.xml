@@ -18,6 +18,14 @@
         <activity android:name=".HomeActivity" android:exported="false" />
         <activity android:name=".SignUpActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".AcademyListActivity" android:exported="false" />
+        <activity android:name=".AcademyDetailActivity" android:exported="false" />
+        <activity android:name=".ReviewWriteActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".FavoritesActivity" android:exported="false" />
+        <activity android:name=".MyPageActivity" android:exported="false" />
+        <activity android:name=".SavedComparesActivity" android:exported="false" />
+        <activity android:name=".MyReviewsActivity" android:exported="false" />
+        <activity android:name=".InterestSettingsActivity" android:exported="false" />
+        <activity android:name=".ProfileSettingActivity" android:exported="false" />
         <activity
             android:name=".MainActivity"
             android:exported="true"

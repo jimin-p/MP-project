@@ -289,7 +289,7 @@
                         android:layout_height="48dp"
                         android:background="?attr/selectableItemBackground"
                         android:gravity="center_vertical"
-                        android:text="내 지역 / 관심 분야 설정"
+                        android:text="관심 분야 설정"
                         android:textColor="#222222"
                         android:textSize="15sp" />
                 </LinearLayout>

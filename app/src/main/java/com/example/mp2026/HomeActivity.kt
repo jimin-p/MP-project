@@ -1,18 +1,15 @@
 ﻿package com.example.mp2026
 
 import android.Manifest
+import android.animation.ValueAnimator
 import android.content.Intent
 import android.os.Bundle
 import android.text.InputType
 import android.util.Log
-import android.view.View
 import android.view.MotionEvent
+import android.view.View
 import android.view.ViewConfiguration
-import android.animation.ValueAnimator
 import android.view.animation.DecelerateInterpolator
-import androidx.core.view.ViewCompat
-import androidx.core.view.WindowInsetsCompat
-import androidx.core.view.doOnLayout
 import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
@@ -20,50 +17,88 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.doOnLayout
 import androidx.lifecycle.ViewModelProvider
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.example.mp2026.data.*
 import com.example.mp2026.ui.AuthenticatedActivity
-import java.util.Locale
 
 class HomeActivity : AuthenticatedActivity() {
     private lateinit var viewModel: AcademyViewModel
     private lateinit var location: CurrentLocation
     private var resultsExpanded = false
-    private val categories = mapOf(R.id.btnHomeAll to "전체", R.id.btnHomeEdu to "입시교육",
-        R.id.btnHomeLang to "어학", R.id.btnHomeCert to "자격증", R.id.btnHomeArt to "예체능",
-        R.id.btnHomeOneday to "원데이클래스")
+    private val categories = mapOf(
+        R.id.btnHomeAll to "전체",
+        R.id.btnHomeEdu to "입시교육",
+        R.id.btnHomeLang to "어학",
+        R.id.btnHomeCert to "자격증",
+        R.id.btnHomeArt to "예체능",
+        R.id.btnHomeOneday to "원데이클래스"
+    )
     private val locationPermission = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { grants ->
         if (grants.values.any { it }) requestLocation()
         else toast("위치 권한 없이도 이름·카테고리로 검색할 수 있습니다.")
     }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_home)
         bindResultHandle(savedInstanceState?.getBoolean("resultsExpanded") == true)
         viewModel = ViewModelProvider(this)[AcademyViewModel::class.java]
         location = CurrentLocation(this)
+
         findViewById<RecyclerView>(R.id.rvHomeAcademies).apply {
             layoutManager = LinearLayoutManager(this@HomeActivity)
-            adapter = AcademyAdapter(emptyList())
+            adapter = AcademyAdapter(emptyList()) { academy ->
+                AcademyDetailActivity.start(this@HomeActivity, academy)
+            }
         }
         findViewById<View>(R.id.searchBarLayout).setOnClickListener { searchDialog() }
         findViewById<View>(R.id.btnClearSearch).setOnClickListener {
             viewModel.updateSearch(viewModel.search.copy(keyword = ""))
         }
         categories.forEach { (id, category) ->
-            findViewById<Button>(id).setOnClickListener { viewModel.updateSearch(viewModel.search.copy(category = category)) }
+            findViewById<Button>(id).setOnClickListener {
+                viewModel.updateSearch(viewModel.search.copy(category = category))
+            }
         }
         findViewById<Button>(R.id.btnShowList).setOnClickListener {
             startActivity(Intent(this, AcademyListActivity::class.java))
         }
         findViewById<Button>(R.id.btnSearchNearby).setOnClickListener {
-            locationPermission.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
+            locationPermission.launch(
+                arrayOf(
+                    Manifest.permission.ACCESS_FINE_LOCATION,
+                    Manifest.permission.ACCESS_COARSE_LOCATION
+                )
+            )
         }
         findViewById<Button>(R.id.btnHomeFilter).setOnClickListener { filterDialog() }
         findViewById<TextView>(R.id.tvHomeSort).setOnClickListener { sortDialog() }
-        findViewById<TextView>(R.id.tvHomeResultTitle).setOnClickListener { if (hasSession) viewModel.retry() }
+        findViewById<TextView>(R.id.tvHomeResultTitle).setOnClickListener {
+            if (hasSession) viewModel.retry()
+        }
+
+        // 하단 내비게이션 바 연결 (홈 / 지도 확장 / 찜한 학원 / 마이페이지)
+        val bottomSheet = findViewById<View>(R.id.bottomSheetLayout)
+        findViewById<View>(R.id.navHome).setOnClickListener {
+            bottomSheet.visibility = View.VISIBLE
+            toast("홈 화면입니다.")
+        }
+        findViewById<View>(R.id.navMap).setOnClickListener {
+            bottomSheet.visibility = View.GONE
+            toast("주변 학원을 넓게 볼 수 있도록 지도를 확장했습니다.")
+        }
+        findViewById<View>(R.id.navFavorites).setOnClickListener {
+            startActivity(Intent(this, FavoritesActivity::class.java))
+        }
+        findViewById<View>(R.id.navMyPage).setOnClickListener {
+            startActivity(Intent(this, MyPageActivity::class.java))
+        }
+
         viewModel.state.observe(this, ::render)
         if (savedInstanceState == null) {
             val auth = AuthRepository()
@@ -76,8 +111,16 @@ class HomeActivity : AuthenticatedActivity() {
         }
     }
 
-    override fun onStart() { super.onStart(); if (hasSession) viewModel.start() }
-    override fun onStop() { location.cancel(); viewModel.stop(); super.onStop() }
+    override fun onStart() {
+        super.onStart()
+        if (hasSession) viewModel.start()
+    }
+
+    override fun onStop() {
+        location.cancel()
+        viewModel.stop()
+        super.onStop()
+    }
 
     private fun bindResultHandle(initiallyExpanded: Boolean) {
         val sheet = findViewById<View>(R.id.bottomSheetLayout)
@@ -182,7 +225,9 @@ class HomeActivity : AuthenticatedActivity() {
         }
         AlertDialog.Builder(this).setTitle("학원 검색").setView(field)
             .setNegativeButton("취소", null)
-            .setPositiveButton("검색") { _, _ -> viewModel.updateSearch(viewModel.search.copy(keyword = field.text.toString().trim())) }
+            .setPositiveButton("검색") { _, _ ->
+                viewModel.updateSearch(viewModel.search.copy(keyword = field.text.toString().trim()))
+            }
             .show()
     }
 
@@ -227,16 +272,27 @@ class HomeActivity : AuthenticatedActivity() {
     }
 
     private fun sortDialog() {
-        val sorts = arrayOf(AcademySort.NAME, AcademySort.RATING, AcademySort.REVIEW_COUNT, AcademySort.DISTANCE, AcademySort.TUITION)
+        val sorts = arrayOf(
+            AcademySort.NAME,
+            AcademySort.RATING,
+            AcademySort.REVIEW_COUNT,
+            AcademySort.DISTANCE,
+            AcademySort.TUITION
+        )
         AlertDialog.Builder(this).setTitle("정렬")
-            .setSingleChoiceItems(arrayOf("이름순", "평점순", "후기순", "거리순", "수강료 낮은순"), sorts.indexOf(viewModel.search.sort)) { dialog, index ->
+            .setSingleChoiceItems(
+                arrayOf("이름순", "평점순", "후기순", "거리순", "수강료 낮은순"),
+                sorts.indexOf(viewModel.search.sort)
+            ) { dialog, index ->
                 if (sorts[index] == AcademySort.DISTANCE && viewModel.search.origin == null) {
                     toast("홈의 위치 검색 버튼으로 기준 위치를 먼저 설정해 주세요.")
                 } else {
                     viewModel.updateSearch(viewModel.search.copy(sort = sorts[index]))
                 }
                 dialog.dismiss()
-            }.setNegativeButton("취소", null).show()
+            }
+            .setNegativeButton("취소", null)
+            .show()
     }
 
     private fun requestLocation() {
@@ -246,6 +302,6 @@ class HomeActivity : AuthenticatedActivity() {
             else viewModel.updateSearch(viewModel.search.copy(origin = point, sort = AcademySort.DISTANCE))
         }
     }
+
     private fun toast(message: String) = Toast.makeText(this, message, Toast.LENGTH_LONG).show()
 }
-

@@ -6,8 +6,10 @@ import android.view.ViewGroup
 import android.widget.TextView
 import androidx.recyclerview.widget.RecyclerView
 
-class AcademyAdapter(private var academyList: List<Academy>) :
-    RecyclerView.Adapter<AcademyAdapter.AcademyViewHolder>() {
+class AcademyAdapter(
+    private var academyList: List<Academy>,
+    private val onItemClick: (Academy) -> Unit = {}
+) : RecyclerView.Adapter<AcademyAdapter.AcademyViewHolder>() {
 
     class AcademyViewHolder(itemView: View) : RecyclerView.ViewHolder(itemView) {
         val tvAcademyName: TextView = itemView.findViewById(R.id.tvAcademyName)
@@ -30,11 +32,14 @@ class AcademyAdapter(private var academyList: List<Academy>) :
         holder.tvSubjects.text = academy.curriculum
         holder.tvRating.text = "★ ${academy.rating}"
         holder.tvPrice.text = academy.price
+
+        holder.itemView.setOnClickListener {
+            onItemClick(academy)
+        }
     }
 
     override fun getItemCount(): Int = academyList.size
 
-    // 상단 카테고리를 눌렀을 때 리스트를 갱신해 주는 함수
     fun updateList(newList: List<Academy>) {
         academyList = newList
         notifyDataSetChanged()
