@@ -42,6 +42,7 @@ class HomeActivity : AuthenticatedActivity() {
     private var centerOnResults = true
     private var mappedItems: List<Academy> = emptyList()
     private var resultsExpanded = false
+    private var handleOnly = false
     private val categories = mapOf(
         R.id.btnHomeAll to "전체",
         R.id.btnHomeEdu to "입시교육",
@@ -63,6 +64,7 @@ class HomeActivity : AuthenticatedActivity() {
             osmdroidTileCache = File(osmdroidBasePath, "tiles")
         }
         setContentView(R.layout.activity_home)
+        handleOnly = savedInstanceState?.getBoolean("handleOnly") == true
         bindResultHandle(savedInstanceState?.getBoolean("resultsExpanded") == true)
         viewModel = ViewModelProvider(this)[AcademyViewModel::class.java]
         location = CurrentLocation(this)
@@ -166,6 +168,7 @@ class HomeActivity : AuthenticatedActivity() {
         val divider = findViewById<View>(R.id.bottomNavDivider)
         val searchBar = findViewById<View>(R.id.searchBarLayout)
         val preferredHeight = sheet.layoutParams.height
+        val handleHeight = handle.layoutParams.height + sheet.paddingBottom
         val slop = ViewConfiguration.get(this).scaledTouchSlop
         var animation: ValueAnimator? = null
         fun maxHeight(): Int {
@@ -180,7 +183,11 @@ class HomeActivity : AuthenticatedActivity() {
             resultsExpanded = expanded
             handle.contentDescription = if (expanded) "검색 결과 접고 지도 보기" else "검색 결과 펼치기"
             val limit = maxHeight()
-            val target = if (expanded) limit else minOf(preferredHeight, limit)
+            val target = when {
+                expanded -> limit
+                handleOnly -> minOf(handleHeight, limit)
+                else -> minOf(preferredHeight, limit)
+            }
             animation?.cancel()
             if (animate && sheet.layoutParams.height != target) {
                 animation = ValueAnimator.ofInt(sheet.layoutParams.height, target).apply {
@@ -197,7 +204,10 @@ class HomeActivity : AuthenticatedActivity() {
         divider.addOnLayoutChangeListener { _, _, top, _, _, _, oldTop, _, _ ->
             if (oldTop != 0 && top != oldTop) settle(resultsExpanded, false)
         }
-        handle.setOnClickListener { settle(!resultsExpanded) }
+        handle.setOnClickListener {
+            handleOnly = false
+            settle(!resultsExpanded)
+        }
         var startY = 0f
         var startHeight = 0
         var limit = 0
@@ -214,12 +224,15 @@ class HomeActivity : AuthenticatedActivity() {
                 MotionEvent.ACTION_MOVE -> {
                     val travel = startY - event.rawY
                     if (kotlin.math.abs(travel) > slop) dragging = true
-                    if (dragging) resize((startHeight + travel).toInt().coerceIn(1, limit))
+                    if (dragging) resize((startHeight + travel).toInt().coerceIn(minOf(handleHeight, limit), limit))
                 }
                 MotionEvent.ACTION_UP -> {
                     if (event.rawY - startY > slop * 2) {
-                        sheet.visibility = View.GONE
-                        settle(false, false)
+                        handleOnly = true
+                        settle(false)
+                    } else if (handleOnly && startY - event.rawY > slop) {
+                        handleOnly = false
+                        settle(true)
                     } else if (dragging) {
                         settle(sheet.layoutParams.height >= (minOf(preferredHeight, limit) + limit) / 2)
                     } else view.performClick()
@@ -237,6 +250,7 @@ class HomeActivity : AuthenticatedActivity() {
         outState.putDouble("mapZoom", map.zoomLevelDouble)
         outState.putBoolean("mapExpanded", findViewById<View>(R.id.bottomSheetLayout).visibility == View.GONE)
         outState.putBoolean("resultsExpanded", resultsExpanded)
+        outState.putBoolean("handleOnly", handleOnly)
     }
 
     private fun render(state: AcademyUiState) {
