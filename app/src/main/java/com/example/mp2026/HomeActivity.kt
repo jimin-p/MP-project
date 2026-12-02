@@ -17,8 +17,6 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
-import androidx.core.view.ViewCompat
-import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.doOnLayout
 import androidx.lifecycle.ViewModelProvider
 import androidx.recyclerview.widget.LinearLayoutManager
@@ -126,16 +124,13 @@ class HomeActivity : AuthenticatedActivity() {
         val sheet = findViewById<View>(R.id.bottomSheetLayout)
         val handle = findViewById<View>(R.id.resultHandle)
         val parent = sheet.parent as View
+        val divider = findViewById<View>(R.id.bottomNavDivider)
+        val searchBar = findViewById<View>(R.id.searchBarLayout)
         val preferredHeight = sheet.layoutParams.height
-        val clearance = (24 * resources.displayMetrics.density).toInt()
         val slop = ViewConfiguration.get(this).scaledTouchSlop
         var animation: ValueAnimator? = null
         fun maxHeight(): Int {
-            val topInset = ViewCompat.getRootWindowInsets(parent)
-                ?.getInsets(WindowInsetsCompat.Type.statusBars() or WindowInsetsCompat.Type.displayCutout())?.top ?: 0
-            val position = IntArray(2)
-            parent.getLocationInWindow(position)
-            return (parent.height - (topInset - position[1]).coerceAtLeast(0) - clearance).coerceAtLeast(1)
+            return (divider.top - searchBar.bottom).coerceAtLeast(1)
         }
         fun resize(height: Int) {
             if (sheet.layoutParams.height != height) {
@@ -160,6 +155,9 @@ class HomeActivity : AuthenticatedActivity() {
             }
         }
         parent.doOnLayout { settle(initiallyExpanded, false) }
+        divider.addOnLayoutChangeListener { _, _, top, _, _, _, oldTop, _, _ ->
+            if (oldTop != 0 && top != oldTop) settle(resultsExpanded, false)
+        }
         handle.setOnClickListener { settle(!resultsExpanded) }
         var startY = 0f
         var startHeight = 0
