@@ -170,14 +170,19 @@
             android:layout_height="match_parent"
             android:background="#E8ECE9">
 
-            <!-- 지도 화면 영역 표시 -->
+            <org.osmdroid.views.MapView
+                android:id="@+id/academyMap"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent" />
+
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_gravity="center"
-                android:text="[ 지도 화면 영역 ]"
-                android:textColor="#888888"
-                android:textSize="16sp" />
+                android:layout_gravity="bottom|end"
+                android:background="#EEFFFFFF"
+                android:text="© OpenStreetMap contributors"
+                android:textColor="#333333"
+                android:textSize="11sp" />
 
             <!-- 현 지도에서 검색 버튼 -->
             <Button
@@ -187,7 +192,7 @@
                 android:layout_gravity="top|center_horizontal"
                 android:layout_marginTop="12dp"
                 android:backgroundTint="#FFFFFF"
-                android:text="🔄 현 지도에서 검색"
+                android:text="내 위치로 검색"
                 android:textColor="#2E7D32"
                 android:textSize="12sp"
                 app:cornerRadius="18dp" />
@@ -200,8 +205,8 @@
                 android:layout_gravity="bottom|center_horizontal"
                 android:layout_marginBottom="16dp"
                 android:backgroundTint="#FFFFFF"
-                android:text="📋 목록 보기"
-                android:textColor="#333333"
+                android:text="학원 목록"
+                android:textColor="#21644B"
                 android:textSize="12sp"
                 app:cornerRadius="18dp" />
         </FrameLayout>

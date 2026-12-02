@@ -1,8 +1,10 @@
-﻿package com.example.mp2026
+package com.example.mp2026
 
 import android.Manifest
 import android.animation.ValueAnimator
 import android.content.Intent
+import android.graphics.ColorMatrix
+import android.graphics.ColorMatrixColorFilter
 import android.os.Bundle
 import android.text.InputType
 import android.util.Log
@@ -23,10 +25,20 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.example.mp2026.data.*
 import com.example.mp2026.ui.AuthenticatedActivity
+import org.osmdroid.config.Configuration
+import org.osmdroid.tileprovider.tilesource.TileSourceFactory
+import org.osmdroid.util.GeoPoint
+import org.osmdroid.views.MapView
+import org.osmdroid.views.CustomZoomButtonsController
+import org.osmdroid.views.overlay.Marker
+import java.io.File
 
 class HomeActivity : AuthenticatedActivity() {
     private lateinit var viewModel: AcademyViewModel
     private lateinit var location: CurrentLocation
+    private lateinit var map: MapView
+    private var centerOnResults = true
+    private var mappedItems: List<Academy> = emptyList()
     private var resultsExpanded = false
     private val categories = mapOf(
         R.id.btnHomeAll to "전체",
@@ -43,10 +55,34 @@ class HomeActivity : AuthenticatedActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        Configuration.getInstance().apply {
+            userAgentValue = "ClassPot/1.0 (+https://github.com/jimin-p/MP-project)"
+            osmdroidBasePath = File(cacheDir, "map")
+            osmdroidTileCache = File(osmdroidBasePath, "tiles")
+        }
         setContentView(R.layout.activity_home)
         bindResultHandle(savedInstanceState?.getBoolean("resultsExpanded") == true)
         viewModel = ViewModelProvider(this)[AcademyViewModel::class.java]
         location = CurrentLocation(this)
+        map = findViewById(R.id.academyMap)
+        map.setTileSource(TileSourceFactory.MAPNIK)
+        val tileColors = ColorMatrix().apply { setSaturation(0.82f) }
+        tileColors.postConcat(ColorMatrix(floatArrayOf(
+            0.89f, 0f, 0f, 0f, 39f,
+            0f, 0.89f, 0f, 0f, 38f,
+            0f, 0f, 0.89f, 0f, 36f,
+            0f, 0f, 0f, 1f, 0f
+        )))
+        map.overlayManager.tilesOverlay.setColorFilter(ColorMatrixColorFilter(tileColors))
+        map.zoomController.setVisibility(CustomZoomButtonsController.Visibility.NEVER)
+        map.setMultiTouchControls(true)
+        val origin = viewModel.search.origin
+        centerOnResults = savedInstanceState == null && origin == null
+        map.controller.setZoom(savedInstanceState?.getDouble("mapZoom") ?: 14.0)
+        map.controller.setCenter(GeoPoint(
+            savedInstanceState?.getDouble("mapLat") ?: origin?.latitude ?: 37.5665,
+            savedInstanceState?.getDouble("mapLon") ?: origin?.longitude ?: 126.9780
+        ))
 
         findViewById<RecyclerView>(R.id.rvHomeAcademies).apply {
             layoutManager = LinearLayoutManager(this@HomeActivity)
@@ -82,6 +118,7 @@ class HomeActivity : AuthenticatedActivity() {
 
         // 하단 내비게이션 바 연결 (홈 / 지도 확장 / 찜한 학원 / 마이페이지)
         val bottomSheet = findViewById<View>(R.id.bottomSheetLayout)
+        if (savedInstanceState?.getBoolean("mapExpanded") == true) bottomSheet.visibility = View.GONE
         findViewById<View>(R.id.navHome).setOnClickListener {
             bottomSheet.visibility = View.VISIBLE
             toast("홈 화면입니다.")
@@ -189,10 +226,37 @@ class HomeActivity : AuthenticatedActivity() {
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
+        outState.putDouble("mapLat", map.mapCenter.latitude)
+        outState.putDouble("mapLon", map.mapCenter.longitude)
+        outState.putDouble("mapZoom", map.zoomLevelDouble)
+        outState.putBoolean("mapExpanded", findViewById<View>(R.id.bottomSheetLayout).visibility == View.GONE)
         outState.putBoolean("resultsExpanded", resultsExpanded)
     }
 
     private fun render(state: AcademyUiState) {
+        if (mappedItems != state.items) {
+            mappedItems = state.items
+            map.overlays.clear()
+            for (academy in mappedItems) {
+                val marker = Marker(map).apply {
+                    icon = getDrawable(R.drawable.ic_academy_pin)
+                    position = GeoPoint(academy.latitude, academy.longitude)
+                    setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_BOTTOM)
+                    title = academy.name
+                    setOnMarkerClickListener { _, _ ->
+                        AcademyDetailActivity.start(this@HomeActivity, academy)
+                        true
+                    }
+                }
+                map.overlays.add(marker)
+            }
+            if (centerOnResults && mappedItems.isNotEmpty()) {
+                val first = mappedItems.first()
+                map.controller.setCenter(GeoPoint(first.latitude, first.longitude))
+                centerOnResults = false
+            }
+            map.invalidate()
+        }
         (findViewById<RecyclerView>(R.id.rvHomeAcademies).adapter as AcademyAdapter).updateList(state.items)
         findViewById<TextView>(R.id.tvSearchQuery).text = state.search.keyword.ifBlank { "학원명·지역·관심 분야 검색" }
         findViewById<TextView>(R.id.tvHomeResultTitle).text = when {
@@ -297,8 +361,22 @@ class HomeActivity : AuthenticatedActivity() {
         toast("현재 위치를 확인하고 있습니다.")
         location.request { point ->
             if (point == null) toast("현재 위치를 찾지 못했습니다. 위치 설정을 확인하고 다시 시도해 주세요.")
-            else viewModel.updateSearch(viewModel.search.copy(origin = point, sort = AcademySort.DISTANCE))
+            else {
+                centerOnResults = false
+                map.controller.animateTo(GeoPoint(point.latitude, point.longitude))
+                viewModel.updateSearch(viewModel.search.copy(origin = point, sort = AcademySort.DISTANCE))
+            }
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        map.onResume()
+    }
+
+    override fun onPause() {
+        map.onPause()
+        super.onPause()
     }
 
     private fun toast(message: String) = Toast.makeText(this, message, Toast.LENGTH_LONG).show()
