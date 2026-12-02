@@ -3,6 +3,8 @@ package com.example.mp2026
 import android.Manifest
 import android.animation.ValueAnimator
 import android.content.Intent
+import android.content.res.ColorStateList
+import android.graphics.Color
 import android.graphics.ColorMatrix
 import android.graphics.ColorMatrixColorFilter
 import android.os.Bundle
@@ -212,11 +214,15 @@ class HomeActivity : AuthenticatedActivity() {
                 MotionEvent.ACTION_MOVE -> {
                     val travel = startY - event.rawY
                     if (kotlin.math.abs(travel) > slop) dragging = true
-                    if (dragging) resize((startHeight + travel).toInt().coerceIn(minOf(preferredHeight, limit), limit))
+                    if (dragging) resize((startHeight + travel).toInt().coerceIn(1, limit))
                 }
                 MotionEvent.ACTION_UP -> {
-                    if (dragging) settle(sheet.layoutParams.height >= (minOf(preferredHeight, limit) + limit) / 2)
-                    else view.performClick()
+                    if (event.rawY - startY > slop * 2) {
+                        sheet.visibility = View.GONE
+                        settle(false, false)
+                    } else if (dragging) {
+                        settle(sheet.layoutParams.height >= (minOf(preferredHeight, limit) + limit) / 2)
+                    } else view.performClick()
                 }
                 MotionEvent.ACTION_CANCEL -> settle(resultsExpanded)
             }
@@ -274,7 +280,8 @@ class HomeActivity : AuthenticatedActivity() {
         categories.forEach { (id, category) ->
             findViewById<Button>(id).apply {
                 isSelected = state.search.category == category
-                alpha = if (isSelected) 1f else 0.65f
+                backgroundTintList = ColorStateList.valueOf(if (isSelected) Color.rgb(46, 125, 50) else Color.WHITE)
+                setTextColor(if (isSelected) Color.WHITE else Color.rgb(51, 51, 51))
             }
         }
     }
