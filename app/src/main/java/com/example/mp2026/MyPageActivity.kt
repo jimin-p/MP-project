@@ -7,10 +7,11 @@ import android.widget.Button
 import android.widget.ImageButton
 import android.widget.TextView
 import android.widget.Toast
-import androidx.appcompat.app.AppCompatActivity
+import com.example.mp2026.data.AuthRepository
+import com.example.mp2026.ui.AuthenticatedActivity
 import androidx.appcompat.widget.SwitchCompat
 
-class MyPageActivity : AppCompatActivity() {
+class MyPageActivity : AuthenticatedActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_mypage)
@@ -45,7 +46,7 @@ class MyPageActivity : AppCompatActivity() {
         }
 
         findViewById<Button>(R.id.btnLogout).setOnClickListener {
-            Toast.makeText(this, "로그아웃 버튼이 연결되었습니다.", Toast.LENGTH_SHORT).show()
+            AuthRepository().signOut()
         }
 
         findViewById<TextView>(R.id.tvWithdraw).setOnClickListener {
