@@ -1,6 +1,7 @@
 package com.example.mp2026.data
 
 import com.google.android.gms.tasks.Task
+import com.google.android.gms.tasks.Tasks
 import com.google.firebase.auth.AuthResult
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseUser
@@ -23,22 +24,29 @@ class AuthRepository(
 
     fun signOut() = auth.signOut()
 
-    /** Profile failure never pretends account creation failed: Auth and Firestore are separate services. */
-    fun syncProfile(user: FirebaseUser): Task<Void> {
+    fun profileId(user: FirebaseUser): Task<String> =
+        db.collection("users").document(user.uid).get().onSuccessTask { snapshot ->
+            val id = snapshot.getString("displayName")
+            if (id.isNullOrBlank()) syncProfile(user) else Tasks.forResult(id)
+        }
+
+    fun syncProfile(user: FirebaseUser, newId: String? = null): Task<String> {
         val reference = db.collection("users").document(user.uid)
         return db.runTransaction { transaction ->
             val existing = transaction.get(reference)
+            val id = newId ?: existing.getString("displayName")?.takeIf { it.isNotBlank() }
+                ?: "user" + java.util.UUID.nameUUIDFromBytes(user.uid.toByteArray()).toString().replace("-", "").take(12)
             val fields = mutableMapOf<String, Any>(
                 "email" to user.email.orEmpty(), "updatedAt" to FieldValue.serverTimestamp()
             )
+            fields["displayName"] = id
             if (!existing.exists()) {
-                fields["displayName"] = user.displayName.orEmpty()
                 fields["createdAt"] = FieldValue.serverTimestamp()
                 transaction.set(reference, fields)
             } else {
                 transaction.update(reference, fields)
             }
-            null
+            id
         }
     }
 }

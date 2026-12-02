@@ -12,6 +12,16 @@ import com.example.mp2026.ui.AuthenticatedActivity
 import androidx.appcompat.widget.SwitchCompat
 
 class MyPageActivity : AuthenticatedActivity() {
+    override fun onStart() {
+        super.onStart()
+        val auth = AuthRepository()
+        val user = auth.currentUser ?: return
+        val label = findViewById<TextView>(R.id.tvUserId)
+        label.text = "불러오는 중…"
+        auth.profileId(user).addOnSuccessListener(this) { label.text = it }
+            .addOnFailureListener(this) { label.text = com.example.mp2026.data.BackendErrors.message(it) }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_mypage)

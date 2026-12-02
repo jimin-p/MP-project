@@ -162,7 +162,7 @@
                         android:layout_height="46dp"
                         android:layout_marginTop="10dp"
                         android:background="#F8F9FA"
-                        android:hint="현재 비밀번호 입력"
+                        android:hint="현재 비밀번호 (비밀번호·이메일 변경 시)"
                         android:inputType="textPassword"
                         android:paddingHorizontal="12dp"
                         android:textColor="#1B1B1B"
@@ -175,7 +175,7 @@
                         android:layout_height="46dp"
                         android:layout_marginTop="8dp"
                         android:background="#F8F9FA"
-                        android:hint="새 비밀번호 입력 (8자 이상)"
+                        android:hint="새 비밀번호 입력 (6자 이상)"
                         android:inputType="textPassword"
                         android:paddingHorizontal="12dp"
                         android:textColor="#1B1B1B"
@@ -225,7 +225,7 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="4dp"
-                        android:text="현재 이메일: user@example.com"
+                        android:text="현재 이메일"
                         android:textColor="#777777"
                         android:textSize="12sp" />
 
@@ -244,53 +244,7 @@
                 </LinearLayout>
             </androidx.cardview.widget.CardView>
 
-            <!-- 4) 전화번호 변경 카드 -->
-            <androidx.cardview.widget.CardView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginBottom="8dp"
-                app:cardBackgroundColor="#FFFFFF"
-                app:cardCornerRadius="14dp"
-                app:cardElevation="1dp">
 
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:orientation="vertical"
-                    android:padding="16dp">
-
-                    <TextView
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:text="전화번호 변경"
-                        android:textColor="#1B1B1B"
-                        android:textSize="15sp"
-                        android:textStyle="bold" />
-
-                    <TextView
-                        android:id="@+id/tvCurrentPhone"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="4dp"
-                        android:text="현재 전화번호: 010-0000-0000"
-                        android:textColor="#777777"
-                        android:textSize="12sp" />
-
-                    <EditText
-                        android:id="@+id/etNewPhone"
-                        android:layout_width="match_parent"
-                        android:layout_height="46dp"
-                        android:layout_marginTop="10dp"
-                        android:background="#F8F9FA"
-                        android:hint="새 전화번호 입력 (예: 010-1234-5678)"
-                        android:inputType="phone"
-                        android:maxLength="13"
-                        android:paddingHorizontal="12dp"
-                        android:textColor="#1B1B1B"
-                        android:textColorHint="#9E9E9E"
-                        android:textSize="14sp" />
-                </LinearLayout>
-            </androidx.cardview.widget.CardView>
 
         </LinearLayout>
     </androidx.core.widget.NestedScrollView>
