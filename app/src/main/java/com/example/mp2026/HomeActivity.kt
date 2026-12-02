@@ -88,12 +88,20 @@ class HomeActivity : AuthenticatedActivity() {
             savedInstanceState?.getDouble("mapLon") ?: origin?.longitude ?: 126.9780
         ))
 
+        val homeAdapter = AcademyAdapter(emptyList()) { academy ->
+            AcademyDetailActivity.start(this@HomeActivity, academy)
+        }
         findViewById<RecyclerView>(R.id.rvHomeAcademies).apply {
             layoutManager = LinearLayoutManager(this@HomeActivity)
-            adapter = AcademyAdapter(emptyList()) { academy ->
-                AcademyDetailActivity.start(this@HomeActivity, academy)
+            adapter = homeAdapter
+        }
+
+        AcademyImageHelper.loadFromFirestore { success ->
+            if (success) {
+                homeAdapter.notifyDataSetChanged()
             }
         }
+
         findViewById<View>(R.id.searchBarLayout).setOnClickListener { searchDialog() }
         findViewById<View>(R.id.btnClearSearch).setOnClickListener {
             viewModel.updateSearch(viewModel.search.copy(keyword = ""))
@@ -120,16 +128,12 @@ class HomeActivity : AuthenticatedActivity() {
             if (hasSession) viewModel.retry()
         }
 
-        // 하단 내비게이션 바 연결 (홈 / 지도 확장 / 찜한 학원 / 마이페이지)
+        // 하단 내비게이션 바 연결 (홈 / 찜한 학원 / 마이페이지)
         val bottomSheet = findViewById<View>(R.id.bottomSheetLayout)
         if (savedInstanceState?.getBoolean("mapExpanded") == true) bottomSheet.visibility = View.GONE
         findViewById<View>(R.id.navHome).setOnClickListener {
             bottomSheet.visibility = View.VISIBLE
             toast("홈 화면입니다.")
-        }
-        findViewById<View>(R.id.navMap).setOnClickListener {
-            bottomSheet.visibility = View.GONE
-            toast("주변 학원을 넓게 볼 수 있도록 지도를 확장했습니다.")
         }
         findViewById<View>(R.id.navFavorites).setOnClickListener {
             startActivity(Intent(this, FavoritesActivity::class.java))

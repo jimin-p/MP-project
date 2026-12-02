@@ -290,7 +290,7 @@
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent" />
 
-    <!-- 5. 고정 하단 내비게이션 바 (홈 / 지도 / 찜한 학원 / 마이페이지) -->
+    <!-- 5. 고정 하단 내비게이션 바 (홈 / 찜한 학원 / 마이페이지) -->
     <LinearLayout
         android:id="@+id/bottomNavBar"
         android:layout_width="0dp"
@@ -328,33 +328,6 @@
                 android:textColor="#2E7D32"
                 android:textSize="11sp"
                 android:textStyle="bold" />
-        </LinearLayout>
-
-        <!-- 지도 -->
-        <LinearLayout
-            android:id="@+id/navMap"
-            android:layout_width="0dp"
-            android:layout_height="match_parent"
-            android:layout_weight="1"
-            android:background="?attr/selectableItemBackgroundBorderless"
-            android:clickable="true"
-            android:focusable="true"
-            android:gravity="center"
-            android:orientation="vertical">
-
-            <ImageView
-                android:layout_width="24dp"
-                android:layout_height="24dp"
-                android:src="@drawable/ic_nav_map"
-                app:tint="#9E9E9E" />
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="3dp"
-                android:text="지도"
-                android:textColor="#9E9E9E"
-                android:textSize="11sp" />
         </LinearLayout>
 
         <!-- 찜한 학원 -->

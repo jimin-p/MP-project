@@ -1,18 +1,25 @@
 package com.example.mp2026
 
+import android.content.Intent
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.widget.Button
 import android.widget.CheckBox
 import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.TextView
+import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
-import org.json.JSONArray
-import java.io.IOException
+import com.bumptech.glide.Glide
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.ListenerRegistration
+import java.text.NumberFormat
+import java.util.Locale
 
 data class FavoriteAcademyUi(
     val id: String,
@@ -29,14 +36,20 @@ data class FavoriteAcademyUi(
 
 class FavoritesActivity : AppCompatActivity() {
 
+    private val db: FirebaseFirestore by lazy { FirebaseFirestore.getInstance() }
+    private val auth: FirebaseAuth by lazy { FirebaseAuth.getInstance() }
+
     private lateinit var tvFavoriteTotalCount: TextView
     private lateinit var tvSelectedCount: TextView
     private lateinit var tvAiBannerGuide: TextView
     private lateinit var rvFavoriteAcademies: RecyclerView
     private lateinit var tvEmptyFavorites: TextView
+    private lateinit var btnAiCompare: Button
     private lateinit var adapter: FavoriteAcademyAdapter
 
     private val favorites = mutableListOf<FavoriteAcademyUi>()
+    private val selectedCompareIds = linkedSetOf<String>()
+    private var favoritesListener: ListenerRegistration? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -50,6 +63,7 @@ class FavoritesActivity : AppCompatActivity() {
         tvSelectedCount = findViewById(R.id.tvSelectedCount)
         tvAiBannerGuide = findViewById(R.id.tvAiBannerGuide)
         tvEmptyFavorites = findViewById(R.id.tvEmptyFavorites)
+        btnAiCompare = findViewById(R.id.btnAiCompare)
 
         adapter = FavoriteAcademyAdapter(
             items = emptyList(),
@@ -61,106 +75,106 @@ class FavoritesActivity : AppCompatActivity() {
             adapter = this@FavoritesActivity.adapter
         }
 
-        favorites.clear()
-        favorites.addAll(loadInitialFavoritesFromJsonOrFallback())
+        btnAiCompare.setOnClickListener {
+            val selectedItems = favorites.filter { selectedCompareIds.contains(it.id) }
+            if (selectedItems.size != 2) {
+                Toast.makeText(this, "비교할 학원 2개를 선택해 주세요.", Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
+
+            val intent = Intent(this, AiCompareActivity::class.java).apply {
+                putExtra("compare_academy_1_id", selectedItems[0].id)
+                putExtra("compare_academy_1_name", selectedItems[0].name)
+                putExtra("compare_academy_2_id", selectedItems[1].id)
+                putExtra("compare_academy_2_name", selectedItems[1].name)
+            }
+            startActivity(intent)
+        }
+
         renderFavoritesUi()
     }
 
-    private fun loadInitialFavoritesFromJsonOrFallback(): List<FavoriteAcademyUi> {
-        val rawJson = readAcademiesJsonFromAssets()
-        val parsed = if (rawJson != null) parseAcademiesJson(rawJson) else emptyList()
-
-        if (parsed.isNotEmpty()) {
-            // 찜 화면 초기 검증용으로 상위 항목을 가져오고 앞 2개를 기본 선택 상태로 둡니다.
-            return parsed.take(3).mapIndexed { index, item ->
-                item.copy(isSelectedForCompare = index < 2)
-            }
-        }
-
-        return listOf(
-            FavoriteAcademyUi(
-                id = "academy_0",
-                categoryTarget = "입시교육 · 체육대학 입시 실기 및 체형 관리",
-                name = "파이널체대입시 서초캠퍼스",
-                rating = 4.8,
-                reviewCount = 0,
-                distanceText = "서울 동작구 동작대로27가길 44 지하층",
-                tuitionText = "월 300,000원",
-                scheduleText = "상담 문의",
-                imageUrl = "https://picsum.photos/seed/edu1/400/300",
-                isSelectedForCompare = true
-            ),
-            FavoriteAcademyUi(
-                id = "academy_1",
-                categoryTarget = "입시교육 · 중고등 내신 대비 및 수능 국영수",
-                name = "맥스터디학원",
-                rating = 4.6,
-                reviewCount = 0,
-                distanceText = "서울 동작구 만양로 16 3층",
-                tuitionText = "월 250,000원",
-                scheduleText = "상담 문의",
-                imageUrl = "https://picsum.photos/seed/edu2/400/300",
-                isSelectedForCompare = true
-            )
-        )
+    override fun onStart() {
+        super.onStart()
+        observeFavorites()
     }
 
-    private fun readAcademiesJsonFromAssets(): String? {
-        return try {
-            assets.open("academies.json").bufferedReader(Charsets.UTF_8).use { it.readText() }
-        } catch (_: IOException) {
-            null
-        }
+    override fun onStop() {
+        favoritesListener?.remove()
+        favoritesListener = null
+        super.onStop()
     }
 
-    private fun parseAcademiesJson(jsonText: String): List<FavoriteAcademyUi> {
-        return try {
-            val array = JSONArray(jsonText)
-            buildList {
-                for (i in 0 until array.length()) {
-                    val obj = array.optJSONObject(i) ?: continue
-                    val name = obj.optString("name").trim()
-                    if (name.isEmpty()) continue
+    private fun observeFavorites() {
+        favoritesListener?.remove()
+        val uid = auth.currentUser?.uid
+        if (uid == null) {
+            favorites.clear()
+            selectedCompareIds.clear()
+            tvEmptyFavorites.text = "로그인 후 찜한 학원을 확인할 수 있습니다."
+            renderFavoritesUi()
+            return
+        }
 
-                    val category = obj.optString("category").trim().ifEmpty { "학원" }
-                    val curriculum = obj.optString("curriculum").trim()
+        tvEmptyFavorites.text = "아직 찜한 학원이 없습니다.\n학원 화면에서 별을 눌러 찜해 보세요."
+        favoritesListener = db.collection("users")
+            .document(uid)
+            .collection("favorites")
+            .addSnapshotListener { snapshot, error ->
+                if (error != null || snapshot == null) {
+                    renderFavoritesUi()
+                    return@addSnapshotListener
+                }
+
+                val loaded = snapshot.documents.mapNotNull { doc ->
+                    val name = (doc.getString("name") ?: "").trim()
+                    if (name.isEmpty()) return@mapNotNull null
+
+                    val category = (doc.getString("category") ?: "학원").trim().ifEmpty { "학원" }
+                    val curriculum = (doc.getString("curriculum") ?: "").trim()
                     val categoryTarget = if (curriculum.isNotEmpty()) {
                         "$category · $curriculum"
                     } else {
                         category
                     }
 
-                    val address = obj.optString("address").trim().ifEmpty { "위치 정보 없음" }
-                    val priceLabel = obj.optString("가격").trim()
-                    val tuitionNum = obj.optInt("tuition", -1)
+                    val address = (doc.getString("address") ?: "위치 정보 없음").trim().ifEmpty { "위치 정보 없음" }
+                    val priceField = (doc.getString("price") ?: "").trim()
+                    val tuitionNum = (doc.getLong("tuition") ?: -1L).toInt()
                     val tuitionText = when {
-                        priceLabel.isNotEmpty() -> priceLabel
-                        tuitionNum >= 0 -> "월 ${String.format("%,d", tuitionNum)}원"
+                        priceField.isNotEmpty() -> priceField
+                        tuitionNum > 0 -> "월 ${NumberFormat.getNumberInstance(Locale.KOREA).format(tuitionNum)}원"
                         else -> "수강료 문의"
                     }
 
-                    val rating = obj.optDouble("rating", 0.0)
-                    val imageUrl = obj.optString("이미지").trim().ifEmpty { null }
+                    val rating = doc.getDouble("rating") ?: 0.0
+                    val reviewCount = (doc.getLong("reviewCount") ?: 0L).toInt()
+                    val imageUrl = (doc.getString("image") ?: "").trim().ifEmpty { null }
+                    val docId = doc.id
 
-                    add(
-                        FavoriteAcademyUi(
-                            id = "academy_$i",
-                            categoryTarget = categoryTarget,
-                            name = name,
-                            rating = rating,
-                            reviewCount = 0,
-                            distanceText = address,
-                            tuitionText = tuitionText,
-                            scheduleText = "상세 확인",
-                            imageUrl = imageUrl,
-                            isSelectedForCompare = false
-                        )
+                    FavoriteAcademyUi(
+                        id = docId,
+                        categoryTarget = categoryTarget,
+                        name = name,
+                        rating = rating,
+                        reviewCount = reviewCount,
+                        distanceText = address,
+                        tuitionText = tuitionText,
+                        scheduleText = "찜한 학원",
+                        imageUrl = imageUrl,
+                        isSelectedForCompare = selectedCompareIds.contains(docId)
                     )
                 }
+
+                val validIds = loaded.map { it.id }.toSet()
+                selectedCompareIds.retainAll(validIds)
+
+                favorites.clear()
+                favorites.addAll(
+                    loaded.map { it.copy(isSelectedForCompare = selectedCompareIds.contains(it.id)) }
+                )
+                renderFavoritesUi()
             }
-        } catch (_: Exception) {
-            emptyList()
-        }
     }
 
     fun toggleCompareSelection(targetId: String) {
@@ -168,14 +182,20 @@ class FavoritesActivity : AppCompatActivity() {
         if (index == -1) return
 
         val current = favorites[index]
-        val currentSelectedCount = favorites.count { it.isSelectedForCompare }
+        if (current.isSelectedForCompare) {
+            selectedCompareIds.remove(targetId)
+            favorites[index] = current.copy(isSelectedForCompare = false)
+            renderFavoritesUi()
+            return
+        }
 
-        if (!current.isSelectedForCompare && currentSelectedCount >= 2) {
+        if (selectedCompareIds.size >= 2) {
             tvAiBannerGuide.text = "비교할 학원을 바꾸려면 선택을 먼저 해제해 주세요."
             return
         }
 
-        favorites[index] = current.copy(isSelectedForCompare = !current.isSelectedForCompare)
+        selectedCompareIds.add(targetId)
+        favorites[index] = current.copy(isSelectedForCompare = true)
         renderFavoritesUi()
     }
 
@@ -185,6 +205,9 @@ class FavoritesActivity : AppCompatActivity() {
 
         tvFavoriteTotalCount.text = "전체 $total"
         tvSelectedCount.text = "${selected}개 선택됨"
+        btnAiCompare.text = "2개 학원 AI 비교하기 ($selected/2)"
+        btnAiCompare.isEnabled = selected == 2
+        btnAiCompare.alpha = if (selected == 2) 1.0f else 0.5f
 
         tvAiBannerGuide.text = when (selected) {
             2 -> "학원 2개가 선택되었습니다. AI 비교 리포트를 생성할 수 있어요."
@@ -236,14 +259,28 @@ private class FavoriteAcademyAdapter(
         private val tvFavSchedule: TextView = itemView.findViewById(R.id.tvFavSchedule)
 
         fun bind(item: FavoriteAcademyUi, onItemClick: (FavoriteAcademyUi) -> Unit) {
+            cbSelectFavorite.setOnCheckedChangeListener(null)
             cbSelectFavorite.isChecked = item.isSelectedForCompare
             tvFavCategoryTarget.text = item.categoryTarget
             tvFavAcademyName.text = item.name
-            tvFavRatingDistance.text = "★ ${item.rating} (${item.reviewCount}) · ${item.distanceText}"
+            tvFavRatingDistance.text = "★ ${String.format(Locale.KOREA, "%.1f", item.rating)} (${item.reviewCount}) · ${item.distanceText}"
             tvFavTuition.text = item.tuitionText
             tvFavSchedule.text = item.scheduleText
 
+            val url = item.imageUrl?.trim().orEmpty()
+            if (url.startsWith("http://") || url.startsWith("https://")) {
+                Glide.with(itemView.context)
+                    .load(url)
+                    .placeholder(R.drawable.ic_launcher_foreground)
+                    .error(R.drawable.ic_launcher_foreground)
+                    .centerCrop()
+                    .into(ivFavThumbnail)
+            } else {
+                ivFavThumbnail.setImageResource(R.drawable.ic_launcher_foreground)
+            }
+
             itemView.setOnClickListener { onItemClick(item) }
+            cbSelectFavorite.setOnClickListener { onItemClick(item) }
         }
     }
 }

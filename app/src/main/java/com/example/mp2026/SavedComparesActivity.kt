@@ -53,26 +53,6 @@ class SavedComparesActivity : AppCompatActivity() {
             adapter = this@SavedComparesActivity.adapter
         }
 
-        // 프론트 UI 검증용 초기 데이터(실데이터 연동 시 교체)
-        savedCompares.addAll(
-            listOf(
-                SavedCompareUi(
-                    id = "cmp_1",
-                    category = "입시교육",
-                    savedDateText = "2026.11.28 저장",
-                    academiesTitle = "파이널체대입시 서초캠퍼스 vs 맥스터디학원",
-                    summaryText = "✦ 평점·실기특화는 파이널체대입시, 수강료는 맥스터디 (월 5만원 차이)"
-                ),
-                SavedCompareUi(
-                    id = "cmp_2",
-                    category = "중등 수학",
-                    savedDateText = "2026.11.25 저장",
-                    academiesTitle = "상도 바른수학학원 vs 상도 한결수학학원",
-                    summaryText = "✦ 비용·통학은 바른, 심화는 한결 (월 6만원 차이 · 420m 더 가까움)"
-                )
-            )
-        )
-
         renderSavedComparesUi()
     }
 

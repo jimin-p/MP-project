@@ -3,6 +3,7 @@ package com.example.mp2026
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.widget.ImageView
 import android.widget.TextView
 import androidx.recyclerview.widget.RecyclerView
 
@@ -12,6 +13,7 @@ class AcademyAdapter(
 ) : RecyclerView.Adapter<AcademyAdapter.AcademyViewHolder>() {
 
     class AcademyViewHolder(itemView: View) : RecyclerView.ViewHolder(itemView) {
+        val ivAcademyImage: ImageView = itemView.findViewById(R.id.ivAcademyImage)
         val tvAcademyName: TextView = itemView.findViewById(R.id.tvAcademyName)
         val tvCategoryDistance: TextView = itemView.findViewById(R.id.tvCategoryDistance)
         val tvSubjects: TextView = itemView.findViewById(R.id.tvSubjects)
@@ -32,6 +34,17 @@ class AcademyAdapter(
         holder.tvSubjects.text = academy.curriculum
         holder.tvRating.text = "★ ${academy.rating}"
         holder.tvPrice.text = academy.price
+
+        holder.ivAcademyImage.clearColorFilter()
+        holder.ivAcademyImage.background = null
+        AcademyImageHelper.loadAcademyImage(
+            imageView = holder.ivAcademyImage,
+            rawImageUrl = academy.image,
+            academyId = academy.id,
+            academyName = academy.name,
+            category = academy.category,
+            forceCategoryImage = true
+        )
 
         holder.itemView.setOnClickListener {
             onItemClick(academy)

@@ -12,5 +12,6 @@ data class Academy(
     val price: String,        // 가격 텍스트 (예: "월 300,000원")
     val image: String,        // 이미지 URL
     val id: String = "",      // Firestore 문서 ID. 기존 프론트 생성 코드와 호환
-    val reviewCount: Int = 0
+    val reviewCount: Int = 0,
+    val phone: String = ""    // 상담 전화번호 (예: "02-812-3456")
 )

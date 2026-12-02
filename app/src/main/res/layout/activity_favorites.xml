@@ -2,12 +2,12 @@
 <androidx.constraintlayout.widget.ConstraintLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
-    android:fitsSystemWindows="true"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="#F8F9FA">
+    android:background="#F8F9FA"
+    android:fitsSystemWindows="true">
 
-    <!-- 1. 상단 앱바 (< 뒤로가기 / 찜한 학원) -->
+    <!-- 1. 상단 앱바 -->
     <androidx.constraintlayout.widget.ConstraintLayout
         android:id="@+id/topBarFavorites"
         android:layout_width="0dp"
@@ -46,12 +46,9 @@
             app:layout_constraintEnd_toEndOf="parent"
             app:layout_constraintStart_toStartOf="parent"
             app:layout_constraintTop_toTopOf="parent" />
-
     </androidx.constraintlayout.widget.ConstraintLayout>
 
-    <!-- 2. 본문 영역 (AI 비교 안내 배너 + 전체/선택 카운트 + 찜 목록) -->
-
-    <!-- 3. 하단 AI 비교하기 버튼 영역 -->
+    <!-- 2. 본문 영역 -->
     <LinearLayout
         android:id="@+id/favoritesBodyLayout"
         android:layout_width="0dp"
@@ -61,10 +58,8 @@
         android:paddingTop="14dp"
         app:layout_constraintBottom_toTopOf="@id/bottomActionArea"
         app:layout_constraintEnd_toEndOf="parent"
-        app:layout_constraintHorizontal_bias="0.0"
         app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toBottomOf="@id/topBarFavorites"
-        app:layout_constraintVertical_bias="0.0">
+        app:layout_constraintTop_toBottomOf="@id/topBarFavorites">
 
         <!-- AI 비교 리포트 안내 배너 -->
         <androidx.cardview.widget.CardView
@@ -118,7 +113,7 @@
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
-                android:text="전체 3"
+                android:text="전체 0"
                 android:textColor="#1B1B1B"
                 android:textSize="16sp"
                 android:textStyle="bold" />
@@ -127,7 +122,7 @@
                 android:id="@+id/tvSelectedCount"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="2개 선택됨"
+                android:text="0개 선택됨"
                 android:textColor="#2E7D32"
                 android:textSize="14sp"
                 android:textStyle="bold" />
@@ -151,7 +146,7 @@
             android:layout_height="0dp"
             android:layout_weight="1"
             android:gravity="center"
-            android:text="아직 찜한 학원이 없어요.\n관심 있는 학원의 찜 버튼을 눌러보세요!"
+            android:text="아직 찜한 학원이 없습니다.\n학원 화면에서 별을 눌러 찜해 보세요."
             android:textColor="#888888"
             android:textSize="14sp"
             android:visibility="gone" />
@@ -168,6 +163,7 @@
             android:textSize="12sp" />
     </LinearLayout>
 
+    <!-- 3. 하단 AI 비교하기 버튼 영역 -->
     <LinearLayout
         android:id="@+id/bottomActionArea"
         android:layout_width="0dp"
@@ -195,9 +191,10 @@
             android:id="@+id/btnAiCompare"
             android:layout_width="match_parent"
             android:layout_height="50dp"
+            android:enabled="false"
             android:insetTop="0dp"
             android:insetBottom="0dp"
-            android:text="2개 학원 AI 비교하기 (2/2)"
+            android:text="2개 학원 AI 비교하기 (0/2)"
             android:textColor="#FFFFFF"
             android:textSize="15sp"
             android:textStyle="bold"

@@ -1,51 +1,75 @@
 package com.example.mp2026
 
+import android.content.ActivityNotFoundException
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
+import android.util.Log
 import android.widget.Button
 import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.TextView
 import android.widget.Toast
+import androidx.appcompat.app.AlertDialog
 import com.example.mp2026.ui.AuthenticatedActivity
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.firestore.FieldValue
+import com.google.firebase.firestore.FirebaseFirestore
 import java.text.NumberFormat
 import java.util.Locale
 
 class AcademyDetailActivity : AuthenticatedActivity() {
 
+    private val db: FirebaseFirestore by lazy { FirebaseFirestore.getInstance() }
+    private val auth: FirebaseAuth by lazy { FirebaseAuth.getInstance() }
+
     private var isFavorite = false
+    private var isUpdatingFavorite = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_academy_detail)
 
-        val id = intent.getStringExtra(EXTRA_ID).orEmpty()
+        val rawId = intent.getStringExtra(EXTRA_ID).orEmpty().trim()
         val name = intent.getStringExtra(EXTRA_NAME).orEmpty().ifBlank { "학원 이름" }
         val category = intent.getStringExtra(EXTRA_CATEGORY).orEmpty().ifBlank { "기타" }
         val address = intent.getStringExtra(EXTRA_ADDRESS).orEmpty().ifBlank { "주소 정보 없음" }
+        val latitude = intent.getDoubleExtra(EXTRA_LATITUDE, 0.0)
+        val longitude = intent.getDoubleExtra(EXTRA_LONGITUDE, 0.0)
         val tuition = intent.getIntExtra(EXTRA_TUITION, 0)
         val rating = intent.getDoubleExtra(EXTRA_RATING, 0.0)
         val curriculum = intent.getStringExtra(EXTRA_CURRICULUM).orEmpty().ifBlank { "교육과정 안내가 준비 중입니다." }
         val price = intent.getStringExtra(EXTRA_PRICE).orEmpty()
+        val image = intent.getStringExtra(EXTRA_IMAGE).orEmpty().trim()
         val reviewCount = intent.getIntExtra(EXTRA_REVIEW_COUNT, 0)
+        val phone = intent.getStringExtra(EXTRA_PHONE).orEmpty().trim()
+
+        val docId = if (rawId.isNotBlank()) {
+            rawId
+        } else {
+            "${name}_${address}".replace(Regex("[.#$/\\[\\]]"), "_")
+        }
 
         findViewById<ImageButton>(R.id.btnBack).setOnClickListener {
             finish()
         }
 
         val btnFavorite = findViewById<ImageButton>(R.id.btnFavorite)
-        btnFavorite.setOnClickListener {
-            isFavorite = !isFavorite
-            btnFavorite.alpha = if (isFavorite) 1.0f else 0.45f
-            Toast.makeText(
-                this,
-                if (isFavorite) "$name 을(를) 찜했습니다." else "$name 찜을 해제했습니다.",
-                Toast.LENGTH_SHORT
-            ).show()
-        }
+        btnFavorite.alpha = 0.45f
 
-        findViewById<ImageView>(R.id.ivAcademyPhoto).contentDescription = "$name 사진"
+        val ivPhoto = findViewById<ImageView>(R.id.ivAcademyPhoto)
+        ivPhoto.contentDescription = "$name 사진"
+        AcademyImageHelper.loadAcademyImage(
+            imageView = ivPhoto,
+            rawImageUrl = image,
+            academyId = docId,
+            academyName = name,
+            category = category
+        )
+
         findViewById<TextView>(R.id.tvDetailCategory).text = category
         findViewById<TextView>(R.id.tvDetailTarget).text = "전 대상"
         findViewById<TextView>(R.id.tvDetailName).text = name
@@ -63,17 +87,104 @@ class AcademyDetailActivity : AuthenticatedActivity() {
         findViewById<TextView>(R.id.tvDetailTuition).text = formattedTuition
         findViewById<TextView>(R.id.tvDetailCurriculum).text = curriculum
 
+        val uid = auth.currentUser?.uid
+        val favDocRef = if (uid != null && docId.isNotBlank()) {
+            db.collection("users").document(uid).collection("favorites").document(docId)
+        } else {
+            null
+        }
+
+        favDocRef?.get()?.addOnSuccessListener { snapshot ->
+            isFavorite = snapshot.exists()
+            btnFavorite.alpha = if (isFavorite) 1.0f else 0.45f
+        }
+
+        btnFavorite.setOnClickListener {
+            val currentUid = auth.currentUser?.uid
+            if (currentUid == null || favDocRef == null) {
+                Toast.makeText(this, "로그인 후 찜 기능을 사용할 수 있습니다.", Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
+            if (isUpdatingFavorite) return@setOnClickListener
+            isUpdatingFavorite = true
+
+            if (!isFavorite) {
+                val favoriteData = mapOf(
+                    "academyId" to docId,
+                    "name" to name,
+                    "category" to category,
+                    "address" to address,
+                    "latitude" to latitude,
+                    "longitude" to longitude,
+                    "tuition" to tuition,
+                    "rating" to rating,
+                    "curriculum" to curriculum,
+                    "price" to formattedTuition,
+                    "image" to image,
+                    "reviewCount" to reviewCount,
+                    "createdAt" to FieldValue.serverTimestamp()
+                )
+                favDocRef.set(favoriteData)
+                    .addOnSuccessListener {
+                        isFavorite = true
+                        btnFavorite.alpha = 1.0f
+                        isUpdatingFavorite = false
+                        Toast.makeText(this, "$name 을(를) 찜했습니다.", Toast.LENGTH_SHORT).show()
+                        startActivity(Intent(this, FavoritesActivity::class.java))
+                    }
+                    .addOnFailureListener { e ->
+                        isUpdatingFavorite = false
+                        val reason = e.localizedMessage ?: "알 수 없는 오류"
+                        Toast.makeText(this, "찜 저장 실패: $reason", Toast.LENGTH_LONG).show()
+                    }
+            } else {
+                favDocRef.delete()
+                    .addOnSuccessListener {
+                        isFavorite = false
+                        btnFavorite.alpha = 0.45f
+                        isUpdatingFavorite = false
+                        Toast.makeText(this, "$name 찜을 해제했습니다.", Toast.LENGTH_SHORT).show()
+                    }
+                    .addOnFailureListener {
+                        isUpdatingFavorite = false
+                        Toast.makeText(this, "찜 해제에 실패했습니다.", Toast.LENGTH_SHORT).show()
+                    }
+            }
+        }
+
         findViewById<TextView>(R.id.btnViewMap).setOnClickListener {
             Toast.makeText(this, "$address 위치 확인 기능은 준비 중입니다.", Toast.LENGTH_SHORT).show()
         }
         findViewById<Button>(R.id.btnKakaoConsult).setOnClickListener {
-            Toast.makeText(this, "$name 전화 상담 연결 준비 중입니다.", Toast.LENGTH_SHORT).show()
-        }
-        findViewById<Button>(R.id.btnInquiry).setOnClickListener {
-            Toast.makeText(this, "$name 수강 문의 화면 준비 중입니다.", Toast.LENGTH_SHORT).show()
+            val cleanedPhone = phone.replace(Regex("[^0-9+]"), "")
+            Log.d("AcademyDetail", "dial phone=$phone, cleaned=$cleanedPhone")
+            if (cleanedPhone.isBlank()) {
+                Toast.makeText(this, "전화번호가 비어 있습니다.", Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
+
+            AlertDialog.Builder(this)
+                .setTitle("상담 전화 연결")
+                .setMessage("$name\n전화번호: $phone\n\n전화 앱에서 번호가 자동 입력되지 않으면 번호 복사를 눌러 붙여넣어 주세요.")
+                .setPositiveButton("전화 걸기") { _, _ ->
+                    val dialUri = Uri.parse("tel:$cleanedPhone")
+                    try {
+                        startActivity(Intent(Intent.ACTION_DIAL, dialUri))
+                    } catch (_: ActivityNotFoundException) {
+                        Toast.makeText(this, "전화 앱을 열 수 없습니다.", Toast.LENGTH_SHORT).show()
+                    }
+                }
+                .setNeutralButton("번호 복사") { _, _ ->
+                    val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                    val clip = ClipData.newPlainText("학원 전화번호", cleanedPhone)
+                    clipboard.setPrimaryClip(clip)
+                    Toast.makeText(this, "전화번호($phone)가 복사되었습니다.", Toast.LENGTH_SHORT).show()
+                }
+                .setNegativeButton("취소", null)
+                .show()
         }
         findViewById<Button>(R.id.btnWriteReview).setOnClickListener {
-            ReviewWriteActivity.start(this, id, name, category)
+            ReviewWriteActivity.start(this, docId, name, category)
         }
     }
 
@@ -90,6 +201,7 @@ class AcademyDetailActivity : AuthenticatedActivity() {
         private const val EXTRA_PRICE = "extra_price"
         private const val EXTRA_IMAGE = "extra_image"
         private const val EXTRA_REVIEW_COUNT = "extra_review_count"
+        private const val EXTRA_PHONE = "extra_phone"
 
         fun start(context: Context, academy: Academy) {
             val intent = Intent(context, AcademyDetailActivity::class.java).apply {
@@ -105,6 +217,7 @@ class AcademyDetailActivity : AuthenticatedActivity() {
                 putExtra(EXTRA_PRICE, academy.price)
                 putExtra(EXTRA_IMAGE, academy.image)
                 putExtra(EXTRA_REVIEW_COUNT, academy.reviewCount)
+                putExtra(EXTRA_PHONE, academy.phone)
             }
             context.startActivity(intent)
         }

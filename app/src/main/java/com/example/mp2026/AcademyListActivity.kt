@@ -32,6 +32,12 @@ class AcademyListActivity : AuthenticatedActivity() {
             this.adapter = adapter
         }
 
+        AcademyImageHelper.loadFromFirestore { success ->
+            if (success) {
+                adapter.notifyDataSetChanged()
+            }
+        }
+
         val count = findViewById<TextView>(R.id.tvAcademyCount)
         count.setOnClickListener { if (hasSession) viewModel.retry() }
 

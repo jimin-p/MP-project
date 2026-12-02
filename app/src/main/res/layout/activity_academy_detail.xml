@@ -2,10 +2,10 @@
 <androidx.constraintlayout.widget.ConstraintLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
-    android:fitsSystemWindows="true"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="#FFFFFF">
+    android:background="#FFFFFF"
+    android:fitsSystemWindows="true">
 
     <!-- 상단 앱바 -->
     <LinearLayout
@@ -21,13 +21,13 @@
 
         <ImageButton
             android:id="@+id/btnBack"
-            android:layout_width="40dp"
-            android:layout_height="40dp"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
             android:background="?attr/selectableItemBackgroundBorderless"
             android:clickable="true"
             android:contentDescription="뒤로가기"
             android:focusable="true"
-            android:padding="8dp"
+            android:padding="12dp"
             android:scaleType="centerInside"
             android:src="@drawable/ic_back_green" />
 
@@ -45,13 +45,13 @@
         <!-- 찜하기 버튼 -->
         <ImageButton
             android:id="@+id/btnFavorite"
-            android:layout_width="40dp"
-            android:layout_height="40dp"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
             android:background="?attr/selectableItemBackgroundBorderless"
             android:clickable="true"
             android:contentDescription="찜하기"
             android:focusable="true"
-            android:padding="8dp"
+            android:padding="12dp"
             android:scaleType="centerInside"
             android:src="@drawable/ic_nav_bookmark"
             app:tint="#2E7D32" />
@@ -173,8 +173,9 @@
                     android:id="@+id/btnViewMap"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:paddingHorizontal="6dp"
-                    android:paddingVertical="4dp"
+                    android:gravity="center"
+                    android:minHeight="48dp"
+                    android:paddingHorizontal="8dp"
                     android:text="지도 보기"
                     android:textColor="#2E7D32"
                     android:textStyle="bold" />
@@ -225,7 +226,7 @@
         </LinearLayout>
     </androidx.core.widget.NestedScrollView>
 
-    <!-- 하단 상담/문의/후기 바 -->
+    <!-- 하단 전화상담 / 후기 작성 바 -->
     <LinearLayout
         android:id="@+id/bottomBar"
         android:layout_width="0dp"
@@ -234,7 +235,7 @@
         android:elevation="8dp"
         android:gravity="center_vertical"
         android:orientation="horizontal"
-        android:paddingHorizontal="10dp"
+        android:paddingHorizontal="12dp"
         android:paddingVertical="10dp"
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintEnd_toEndOf="parent"
@@ -243,50 +244,33 @@
         <Button
             android:id="@+id/btnKakaoConsult"
             android:layout_width="0dp"
-            android:layout_height="44dp"
-            android:layout_marginEnd="6dp"
-            android:layout_weight="1"
-            android:backgroundTint="#F1F3F4"
-            android:insetTop="0dp"
-            android:insetBottom="0dp"
-            android:maxLines="1"
-            android:paddingHorizontal="4dp"
-            android:text="전화 상담"
-            android:textColor="#191919"
-            android:textSize="11sp"
-            android:textStyle="bold"
-            app:cornerRadius="10dp" />
-
-        <Button
-            android:id="@+id/btnInquiry"
-            android:layout_width="0dp"
-            android:layout_height="44dp"
-            android:layout_marginEnd="6dp"
+            android:layout_height="48dp"
+            android:layout_marginEnd="8dp"
             android:layout_weight="1"
             android:backgroundTint="#2E7D32"
             android:insetTop="0dp"
             android:insetBottom="0dp"
             android:maxLines="1"
-            android:paddingHorizontal="4dp"
-            android:text="수강 문의하기"
+            android:paddingHorizontal="6dp"
+            android:text="상담 전화 연결"
             android:textColor="#FFFFFF"
-            android:textSize="11sp"
+            android:textSize="13sp"
             android:textStyle="bold"
             app:cornerRadius="10dp" />
 
         <Button
             android:id="@+id/btnWriteReview"
             android:layout_width="0dp"
-            android:layout_height="44dp"
+            android:layout_height="48dp"
             android:layout_weight="1"
             android:backgroundTint="#E8F5E9"
             android:insetTop="0dp"
             android:insetBottom="0dp"
             android:maxLines="1"
-            android:paddingHorizontal="4dp"
+            android:paddingHorizontal="6dp"
             android:text="후기 작성하기"
             android:textColor="#2E7D32"
-            android:textSize="11sp"
+            android:textSize="13sp"
             android:textStyle="bold"
             app:cornerRadius="10dp" />
     </LinearLayout>

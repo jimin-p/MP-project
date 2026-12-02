@@ -8,44 +8,72 @@ import android.widget.Button
 import android.widget.ImageButton
 import android.widget.TextView
 import android.widget.Toast
-import androidx.appcompat.app.AppCompatActivity
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
+import com.example.mp2026.ui.AuthenticatedActivity
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.ListenerRegistration
+import java.text.SimpleDateFormat
+import java.util.Locale
 
-data class MyReviewUi(
+data class MyReviewItem(
     val id: String,
-    val isReceiptVerified: Boolean,
-    val dateText: String,
+    val academyId: String,
     val academyName: String,
+    val category: String,
     val rating: Double,
-    val content: String
+    val content: String,
+    val dateText: String
 )
 
-class MyReviewsActivity : AppCompatActivity() {
+class MyReviewsActivity : AuthenticatedActivity() {
+
+    private val db: FirebaseFirestore by lazy { FirebaseFirestore.getInstance() }
+    private val auth: FirebaseAuth by lazy { FirebaseAuth.getInstance() }
 
     private lateinit var tvMyReviewCount: TextView
     private lateinit var rvMyReviews: RecyclerView
-    private lateinit var tvEmptyMyReviews: TextView
+    private lateinit var tvEmptyReviews: TextView
     private lateinit var adapter: MyReviewAdapter
 
-    private val reviews = mutableListOf<MyReviewUi>()
+    private val myReviews = mutableListOf<MyReviewItem>()
+    private var reviewListener: ListenerRegistration? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_my_reviews)
 
-        findViewById<ImageButton>(R.id.btnBackMyReviews).setOnClickListener {
+        findViewById<ImageButton?>(R.id.btnBackMyReviews)?.setOnClickListener {
             finish()
         }
 
         tvMyReviewCount = findViewById(R.id.tvMyReviewCount)
-        tvEmptyMyReviews = findViewById(R.id.tvEmptyMyReviews)
-
+        tvEmptyReviews = findViewById(R.id.tvEmptyMyReviews)
         adapter = MyReviewAdapter(
             items = emptyList(),
-            onDeleteClick = { item -> deleteReview(item.id) },
-            onGoAcademyClick = { item ->
-                Toast.makeText(this, "${item.academyName} 상세 화면으로 이동합니다.", Toast.LENGTH_SHORT).show()
+            onDeleteClick = { item -> deleteReview(item) },
+            onDetailClick = { item ->
+                if (item.academyId.isNotBlank()) {
+                    AcademyDetailActivity.start(
+                        context = this,
+                        academy = Academy(
+                            id = item.academyId,
+                            name = item.academyName,
+                            category = item.category,
+                            address = "",
+                            latitude = 0.0,
+                            longitude = 0.0,
+                            tuition = 0,
+                            rating = item.rating,
+                            curriculum = "",
+                            price = "",
+                            image = ""
+                        )
+                    )
+                } else {
+                    Toast.makeText(this, "학원 상세 정보를 열 수 없습니다.", Toast.LENGTH_SHORT).show()
+                }
             }
         )
 
@@ -54,60 +82,102 @@ class MyReviewsActivity : AppCompatActivity() {
             adapter = this@MyReviewsActivity.adapter
         }
 
-        // 프론트 UI 검증용 초기 데이터(실데이터 연동 시 교체)
-        reviews.addAll(
-            listOf(
-                MyReviewUi(
-                    id = "rev_1",
-                    isReceiptVerified = true,
-                    dateText = "2026.11.28",
-                    academyName = "파이널체대입시 서초캠퍼스",
-                    rating = 4.8,
-                    content = "실기 종목별 피드백이 세심하고 체력 관리 루틴을 체계적으로 잡아줘서 준비하기 좋았어요."
-                ),
-                MyReviewUi(
-                    id = "rev_2",
-                    isReceiptVerified = false,
-                    dateText = "2026.11.20",
-                    academyName = "맥스터디학원",
-                    rating = 4.6,
-                    content = "국영수 내신과 수능 대비 커리큘럼이 깔끔하고 질문 피드백이 빨라서 만족스러웠습니다."
-                )
-            )
-        )
-
-        renderMyReviewsUi()
+        renderReviewsUi()
     }
 
-    private fun deleteReview(id: String) {
-        reviews.removeAll { it.id == id }
-        renderMyReviewsUi()
-        Toast.makeText(this, "후기를 삭제했습니다.", Toast.LENGTH_SHORT).show()
+    override fun onStart() {
+        super.onStart()
+        observeMyReviews()
     }
 
-    private fun renderMyReviewsUi() {
-        val count = reviews.size
-        tvMyReviewCount.text = "작성한 수강 후기 ${count}건"
+    override fun onStop() {
+        reviewListener?.remove()
+        reviewListener = null
+        super.onStop()
+    }
 
-        if (count == 0) {
-            rvMyReviews.visibility = View.GONE
-            tvEmptyMyReviews.visibility = View.VISIBLE
-        } else {
-            rvMyReviews.visibility = View.VISIBLE
-            tvEmptyMyReviews.visibility = View.GONE
+    private fun observeMyReviews() {
+        reviewListener?.remove()
+        val uid = auth.currentUser?.uid
+        if (uid == null) {
+            myReviews.clear()
+            tvEmptyReviews.text = "로그인 후 작성한 후기를 확인할 수 있습니다."
+            renderReviewsUi()
+            return
         }
 
-        adapter.submitList(reviews.toList())
+        tvEmptyReviews.text = "아직 작성한 후기가 없어요.\n학원 상세 화면에서 영수증 인증 후 후기를 남겨보세요!"
+
+        val formatter = SimpleDateFormat("yyyy.MM.dd", Locale.KOREA)
+
+        reviewListener = db.collection("reviews")
+            .whereEqualTo("userId", uid)
+            .addSnapshotListener { snapshot, error ->
+                if (error != null || snapshot == null) {
+                    renderReviewsUi()
+                    return@addSnapshotListener
+                }
+
+                val loaded = snapshot.documents.mapNotNull { doc ->
+                    val academyName = (doc.getString("academyName") ?: "").trim()
+                    val content = (doc.getString("content") ?: "").trim()
+                    if (academyName.isEmpty() && content.isEmpty()) return@mapNotNull null
+
+                    val academyId = (doc.getString("academyId") ?: "").trim()
+                    val category = (doc.getString("category") ?: "기타").trim().ifEmpty { "기타" }
+                    val rating = doc.getDouble("rating") ?: 5.0
+                    val timestamp = doc.getTimestamp("createdAt")?.toDate()
+                    val dateText = timestamp?.let { formatter.format(it) }.orEmpty()
+
+                    MyReviewItem(
+                        id = doc.id,
+                        academyId = academyId,
+                        academyName = academyName.ifEmpty { "학원" },
+                        category = category,
+                        rating = rating,
+                        content = content,
+                        dateText = dateText
+                    )
+                }
+
+                myReviews.clear()
+                myReviews.addAll(loaded)
+                renderReviewsUi()
+            }
+    }
+
+    private fun deleteReview(item: MyReviewItem) {
+        db.collection("reviews").document(item.id)
+            .delete()
+            .addOnSuccessListener {
+                Toast.makeText(this, "후기가 삭제되었습니다.", Toast.LENGTH_SHORT).show()
+            }
+            .addOnFailureListener { e ->
+                val reason = e.localizedMessage ?: "알 수 없는 오류"
+                Toast.makeText(this, "후기 삭제 실패: $reason", Toast.LENGTH_LONG).show()
+            }
+    }
+
+    private fun renderReviewsUi() {
+        tvMyReviewCount.text = "작성한 수강 후기 ${myReviews.size}건"
+        if (myReviews.isEmpty()) {
+            rvMyReviews.visibility = View.GONE
+            tvEmptyReviews.visibility = View.VISIBLE
+        } else {
+            rvMyReviews.visibility = View.VISIBLE
+            tvEmptyReviews.visibility = View.GONE
+        }
+        adapter.submitList(myReviews.toList())
     }
 }
 
 private class MyReviewAdapter(
-    private var items: List<MyReviewUi>,
-    private val onDeleteClick: (MyReviewUi) -> Unit,
-    private val onGoAcademyClick: (MyReviewUi) -> Unit
+    private var items: List<MyReviewItem>,
+    private val onDeleteClick: (MyReviewItem) -> Unit,
+    private val onDetailClick: (MyReviewItem) -> Unit
 ) : RecyclerView.Adapter<MyReviewAdapter.MyReviewViewHolder>() {
 
-    fun submitList(newItems: List<MyReviewUi>) {
+    fun submitList(newItems: List<MyReviewItem>) {
         items = newItems
         notifyDataSetChanged()
     }
@@ -119,34 +189,33 @@ private class MyReviewAdapter(
     }
 
     override fun onBindViewHolder(holder: MyReviewViewHolder, position: Int) {
-        holder.bind(items[position], onDeleteClick, onGoAcademyClick)
+        holder.bind(items[position], onDeleteClick, onDetailClick)
     }
 
     override fun getItemCount(): Int = items.size
 
     class MyReviewViewHolder(itemView: View) : RecyclerView.ViewHolder(itemView) {
-        private val tvReviewReceiptBadge: TextView = itemView.findViewById(R.id.tvReviewReceiptBadge)
-        private val tvMyReviewDate: TextView = itemView.findViewById(R.id.tvMyReviewDate)
-        private val btnDeleteMyReview: TextView = itemView.findViewById(R.id.btnDeleteMyReview)
-        private val tvMyReviewAcademyName: TextView = itemView.findViewById(R.id.tvMyReviewAcademyName)
-        private val tvMyReviewStars: TextView = itemView.findViewById(R.id.tvMyReviewStars)
-        private val tvMyReviewContent: TextView = itemView.findViewById(R.id.tvMyReviewContent)
-        private val btnGoAcademyFromReview: Button = itemView.findViewById(R.id.btnGoAcademyFromReview)
+        private val tvDate: TextView = itemView.findViewById(R.id.tvMyReviewDate)
+        private val btnDelete: TextView = itemView.findViewById(R.id.btnDeleteMyReview)
+        private val tvAcademyName: TextView = itemView.findViewById(R.id.tvMyReviewAcademyName)
+        private val tvStars: TextView = itemView.findViewById(R.id.tvMyReviewStars)
+        private val tvContent: TextView = itemView.findViewById(R.id.tvMyReviewContent)
+        private val btnGoAcademy: Button = itemView.findViewById(R.id.btnGoAcademyFromReview)
 
         fun bind(
-            item: MyReviewUi,
-            onDeleteClick: (MyReviewUi) -> Unit,
-            onGoAcademyClick: (MyReviewUi) -> Unit
+            item: MyReviewItem,
+            onDeleteClick: (MyReviewItem) -> Unit,
+            onDetailClick: (MyReviewItem) -> Unit
         ) {
-            tvReviewReceiptBadge.visibility = if (item.isReceiptVerified) View.VISIBLE else View.GONE
-            tvMyReviewDate.text = item.dateText
-            tvMyReviewAcademyName.text = item.academyName
-            tvMyReviewStars.text = "★ ${String.format("%.1f", item.rating)}"
-            tvMyReviewContent.text = item.content
+            tvDate.text = item.dateText
+            tvAcademyName.text = item.academyName
+            val filledCount = item.rating.toInt().coerceIn(0, 5)
+            val starText = "★".repeat(filledCount) + "☆".repeat(5 - filledCount)
+            tvStars.text = "$starText ${String.format(Locale.KOREA, "%.1f", item.rating)}"
+            tvContent.text = item.content
 
-            btnDeleteMyReview.setOnClickListener { onDeleteClick(item) }
-            btnGoAcademyFromReview.setOnClickListener { onGoAcademyClick(item) }
-            itemView.setOnClickListener { onGoAcademyClick(item) }
+            btnDelete.setOnClickListener { onDeleteClick(item) }
+            btnGoAcademy.setOnClickListener { onDetailClick(item) }
         }
     }
 }
