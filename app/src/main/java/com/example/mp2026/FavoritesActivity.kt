@@ -90,18 +90,12 @@ class FavoritesActivity : AppCompatActivity() {
 
         btnAiCompare.setOnClickListener {
             val selectedItems = favorites.filter { selectedCompareIds.contains(it.id) }
-            if (selectedItems.size != 2) {
-                Toast.makeText(this, "비교할 학원 2개를 선택해 주세요.", Toast.LENGTH_SHORT).show()
+            if (selectedItems.size !in 2..4) {
+                Toast.makeText(this, "비교할 학원을 2~4곳 선택해 주세요.", Toast.LENGTH_SHORT).show()
                 return@setOnClickListener
             }
 
-            val intent = Intent(this, AiCompareActivity::class.java).apply {
-                putExtra("compare_academy_1_id", selectedItems[0].id)
-                putExtra("compare_academy_1_name", selectedItems[0].name)
-                putExtra("compare_academy_2_id", selectedItems[1].id)
-                putExtra("compare_academy_2_name", selectedItems[1].name)
-            }
-            startActivity(intent)
+            AiCompareActivity.start(this, selectedItems.map { it.id })
         }
 
         renderFavoritesUi()
@@ -301,14 +295,14 @@ class FavoritesActivity : AppCompatActivity() {
         btnDeleteSelectedFavorites.isEnabled = total > 0
         btnDeleteSelectedFavorites.alpha = if (total > 0) 1.0f else 0.4f
 
-        btnAiCompare.text = "비교하기 ($selected/2)"
-        btnAiCompare.isEnabled = selected == 2
-        btnAiCompare.alpha = if (selected == 2) 1.0f else 0.5f
+        btnAiCompare.text = "비교하기 ($selected/4)"
+        btnAiCompare.isEnabled = selected in 2..4
+        btnAiCompare.alpha = if (selected in 2..4) 1.0f else 0.5f
 
         tvAiBannerGuide.text = when {
-            selected == 2 -> "2곳을 선택했어요."
-            selected > 2 -> "비교는 2곳만 할 수 있어요."
-            else -> "비교할 학원 2곳을 선택해 주세요."
+            selected in 2..4 -> "${selected}곳을 선택했어요."
+            selected > 4 -> "비교는 4곳까지 할 수 있어요."
+            else -> "비교할 학원을 2~4곳 선택해 주세요."
         }
 
         if (total == 0) {

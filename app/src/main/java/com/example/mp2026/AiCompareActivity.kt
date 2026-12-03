@@ -1,28 +1,40 @@
 package com.example.mp2026
 
+import android.Manifest
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import android.location.Location
 import android.os.Bundle
-import android.widget.ImageButton
+import android.view.Gravity
+import android.view.View
+import android.widget.CheckBox
+import android.widget.HorizontalScrollView
+import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
+import com.example.mp2026.data.AcademyMapper
 import com.example.mp2026.data.Coordinates
 import com.example.mp2026.data.CurrentLocation
 import com.example.mp2026.ui.AuthenticatedActivity
 import com.google.android.gms.tasks.Tasks
+import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.google.android.material.button.MaterialButton
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.QuerySnapshot
 import java.text.NumberFormat
+import java.text.SimpleDateFormat
 import java.util.Locale
-import kotlin.math.abs
 import kotlin.math.roundToInt
-import android.view.View
-import androidx.core.view.ViewCompat
-import androidx.core.view.WindowInsetsCompat
-import androidx.core.view.updatePadding
 
 class AiCompareActivity : AuthenticatedActivity() {
 
@@ -31,410 +43,654 @@ class AiCompareActivity : AuthenticatedActivity() {
         const val EXTRA_LEFT_ACADEMY_NAME = "compare_academy_1_name"
         const val EXTRA_RIGHT_ACADEMY_ID = "compare_academy_2_id"
         const val EXTRA_RIGHT_ACADEMY_NAME = "compare_academy_2_name"
+        private const val EXTRA_ACADEMY_IDS = "compare_academy_ids"
+        private const val EXTRA_SAVED_ID = "compare_saved_id"
+
+        fun start(context: Context, ids: List<String> = emptyList(), savedId: String? = null) {
+            context.startActivity(
+                Intent(context, AiCompareActivity::class.java).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                    putStringArrayListExtra(EXTRA_ACADEMY_IDS, ArrayList(ids))
+                    putExtra(EXTRA_SAVED_ID, savedId)
+                }
+            )
+        }
     }
 
     private val db: FirebaseFirestore by lazy { FirebaseFirestore.getInstance() }
     private val auth: FirebaseAuth by lazy { FirebaseAuth.getInstance() }
     private val currentLocation by lazy { CurrentLocation(this) }
 
-    private lateinit var tvAiCompareDesc: TextView
+    private lateinit var layoutChat: LinearLayout
+    private lateinit var scrollChat: ScrollView
+    private lateinit var layoutQuestions: LinearLayout
+    private lateinit var scrollQuestions: View
 
-    private lateinit var tvLeftCategory: TextView
-    private lateinit var tvLeftAcademyName: TextView
-    private lateinit var tvLeftTagline: TextView
-    private lateinit var tvLeftTuition: TextView
-    private lateinit var tvLeftTuitionNote: TextView
-    private lateinit var tvLeftCurriculum: TextView
-    private lateinit var tvLeftRating: TextView
-    private lateinit var tvLeftDistance: TextView
-    private lateinit var tvLeftDistanceNote: TextView
+    private var academies: List<Academy> = emptyList()
+    private var coords: Coordinates? = null
+    private var loadRequest = 0
 
-    private lateinit var tvRightCategory: TextView
-    private lateinit var tvRightAcademyName: TextView
-    private lateinit var tvRightTagline: TextView
-    private lateinit var tvRightTuition: TextView
-    private lateinit var tvRightTuitionNote: TextView
-    private lateinit var tvRightCurriculum: TextView
-    private lateinit var tvRightRating: TextView
-    private lateinit var tvRightDistance: TextView
-    private lateinit var tvRightDistanceNote: TextView
+    private val conversation = mutableListOf<Map<String, String>>()
+    private var distanceCells: List<TextView> = emptyList()
+    private var saveButton: TextView? = null
+    private var savedDocId: String? = null
+    private var savedTable: List<Map<*, *>>? = null
+    private var locating = false
+    private val locationWaiters = mutableListOf<() -> Unit>()
 
-    private lateinit var tvReportHeadline: TextView
-    private lateinit var tvReportLeftBody: TextView
-    private lateinit var tvReportRightBody: TextView
-    private lateinit var btnSaveCompareResult: MaterialButton
-
-    private var loadedLeft: Academy? = null
-    private var loadedRight: Academy? = null
-    private var currentCoords: Coordinates? = null
+    private val locationPermission =
+        registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { grants ->
+            if (grants.values.any { it }) fetchLocation() else finishLocating()
+        }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_ai_compare)
 
-        bindViews()
+        layoutChat = findViewById(R.id.layoutChat)
+        scrollChat = findViewById(R.id.scrollChat)
+        layoutQuestions = findViewById(R.id.layoutQuestions)
+        scrollQuestions = findViewById(R.id.scrollQuestions)
 
-        findViewById<ImageButton>(R.id.btnBackFromAiCompare).setOnClickListener {
+        findViewById<View>(R.id.btnPickAcademies).setOnClickListener { pickAcademies() }
+        findViewById<View>(R.id.navHome).setOnClickListener {
+            startActivity(
+                Intent(this, HomeActivity::class.java)
+                    .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            )
+            finish()
+        }
+        findViewById<View>(R.id.navFavorites).setOnClickListener {
+            startActivity(Intent(this, FavoritesActivity::class.java))
+            finish()
+        }
+        findViewById<View>(R.id.navMyPage).setOnClickListener {
+            startActivity(Intent(this, MyPageActivity::class.java))
             finish()
         }
 
-        val id1 = intent.getStringExtra(EXTRA_LEFT_ACADEMY_ID).orEmpty()
-        val name1 = intent.getStringExtra(EXTRA_LEFT_ACADEMY_NAME).orEmpty()
-        val id2 = intent.getStringExtra(EXTRA_RIGHT_ACADEMY_ID).orEmpty()
-        val name2 = intent.getStringExtra(EXTRA_RIGHT_ACADEMY_NAME).orEmpty()
+        createQuestions()
 
-        if (id1.isBlank() || id2.isBlank()) {
-            Toast.makeText(this, "비교할 학원 2곳을 먼저 선택해 주세요.", Toast.LENGTH_SHORT).show()
-            finish()
-            return
+        val ids = intent.getStringArrayListExtra(EXTRA_ACADEMY_IDS).orEmpty().ifEmpty {
+            listOfNotNull(
+                intent.getStringExtra(EXTRA_LEFT_ACADEMY_ID),
+                intent.getStringExtra(EXTRA_RIGHT_ACADEMY_ID)
+            ).filter { it.isNotBlank() }
         }
 
-        tvLeftAcademyName.text = name1
-        tvRightAcademyName.text = name2
-
-        btnSaveCompareResult.setOnClickListener {
-            saveCompareResult()
+        val savedId = intent.getStringExtra(EXTRA_SAVED_ID)
+        if (savedId != null) {
+            findViewById<View>(R.id.btnPickAcademies).visibility = View.GONE
+            loadSaved(savedId, ids.take(4))
+        } else if (ids.size >= 2) {
+            loadAcademies(ids.take(4))
+        } else {
+            showEmpty("찜한 학원 2~4곳을 선택해 비교해 보세요.")
         }
-
-        currentLocation.request { coords ->
-            currentCoords = coords
-            val left = loadedLeft
-            val right = loadedRight
-            if (left != null && right != null) {
-                bindComparison(left, right)
-            }
-        }
-
-        loadAcademies(id1, name1, id2, name2)
     }
 
     override fun onStop() {
         currentLocation.cancel()
+        if (locating) finishLocating()
         super.onStop()
     }
 
-    private fun bindViews() {
-        tvAiCompareDesc = findViewById(R.id.tvAiCompareDesc)
+    private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
 
-        tvLeftCategory = findViewById(R.id.tvLeftCategory)
-        tvLeftAcademyName = findViewById(R.id.tvLeftAcademyName)
-        tvLeftTagline = findViewById(R.id.tvLeftTagline)
-        tvLeftTuition = findViewById(R.id.tvLeftTuition)
-        tvLeftTuitionNote = findViewById(R.id.tvLeftTuitionNote)
-        tvLeftCurriculum = findViewById(R.id.tvLeftCurriculum)
-        tvLeftRating = findViewById(R.id.tvLeftRating)
-        tvLeftDistance = findViewById(R.id.tvLeftDistance)
-        tvLeftDistanceNote = findViewById(R.id.tvLeftDistanceNote)
-
-        tvRightCategory = findViewById(R.id.tvRightCategory)
-        tvRightAcademyName = findViewById(R.id.tvRightAcademyName)
-        tvRightTagline = findViewById(R.id.tvRightTagline)
-        tvRightTuition = findViewById(R.id.tvRightTuition)
-        tvRightTuitionNote = findViewById(R.id.tvRightTuitionNote)
-        tvRightCurriculum = findViewById(R.id.tvRightCurriculum)
-        tvRightRating = findViewById(R.id.tvRightRating)
-        tvRightDistance = findViewById(R.id.tvRightDistance)
-        tvRightDistanceNote = findViewById(R.id.tvRightDistanceNote)
-
-        tvReportHeadline = findViewById(R.id.tvReportHeadline)
-        tvReportLeftBody = findViewById(R.id.tvReportLeftBody)
-        tvReportRightBody = findViewById(R.id.tvReportRightBody)
-        btnSaveCompareResult = findViewById(R.id.btnSaveCompareResult)
+    private fun label(value: String, size: Float, color: String) = TextView(this).apply {
+        text = value
+        textSize = size
+        setTextColor(Color.parseColor(color))
     }
 
-    private fun loadAcademies(id1: String, fallbackName1: String, id2: String, fallbackName2: String) {
-        val uid = auth.currentUser?.uid
-        val acadTask1 = db.collection("academies").document(id1).get()
-        val acadTask2 = db.collection("academies").document(id2).get()
+    private fun rounded(color: String, radius: Int) = GradientDrawable().apply {
+        setColor(Color.parseColor(color))
+        cornerRadius = dp(radius).toFloat()
+    }
 
-        Tasks.whenAllComplete(acadTask1, acadTask2).addOnSuccessListener {
-            val doc1 = if (acadTask1.isSuccessful) acadTask1.result else null
-            val doc2 = if (acadTask2.isSuccessful) acadTask2.result else null
+    private fun addToChat(view: View, params: LinearLayout.LayoutParams, scroll: Boolean = true) {
+        params.topMargin = dp(10)
+        val saveIndex = saveButton?.let { layoutChat.indexOfChild(it) } ?: -1
+        if (saveIndex >= 0) layoutChat.addView(view, saveIndex, params)
+        else layoutChat.addView(view, params)
+        if (scroll) scrollChat.post { scrollChat.smoothScrollTo(0, layoutChat.height) }
+    }
 
-            if (doc1 != null && doc1.exists() && doc2 != null && doc2.exists()) {
-                val left = docToAcademy(doc1, id1, fallbackName1)
-                val right = docToAcademy(doc2, id2, fallbackName2)
-                loadedLeft = left
-                loadedRight = right
-                bindComparison(left, right)
-            } else if (uid != null) {
-                val favTask1 = db.collection("users").document(uid).collection("favorites").document(id1).get()
-                val favTask2 = db.collection("users").document(uid).collection("favorites").document(id2).get()
-                Tasks.whenAllComplete(favTask1, favTask2).addOnSuccessListener {
-                    val fDoc1 = if (favTask1.isSuccessful) favTask1.result else null
-                    val fDoc2 = if (favTask2.isSuccessful) favTask2.result else null
-                    val left = docToAcademy(fDoc1, id1, fallbackName1)
-                    val right = docToAcademy(fDoc2, id2, fallbackName2)
-                    loadedLeft = left
-                    loadedRight = right
-                    bindComparison(left, right)
-                }
-            } else {
-                val left = docToAcademy(doc1, id1, fallbackName1)
-                val right = docToAcademy(doc2, id2, fallbackName2)
-                loadedLeft = left
-                loadedRight = right
-                bindComparison(left, right)
-            }
-        }.addOnFailureListener {
-            Toast.makeText(this, "학원 정보를 불러오는 중 오류가 발생했습니다.", Toast.LENGTH_SHORT).show()
+    private fun addBubble(message: String, fromUser: Boolean) {
+        val bubble = label(message, 13.5f, "#222222").apply {
+            background = rounded(if (fromUser) "#E6F0E7" else "#F4F5F4", 12)
+            setPadding(dp(13), dp(9), dp(13), dp(9))
+            setLineSpacing(dp(3).toFloat(), 1f)
+            maxWidth = (resources.displayMetrics.widthPixels * 0.78f).toInt()
         }
+        addToChat(bubble, LinearLayout.LayoutParams(-2, -2).apply {
+            gravity = if (fromUser) Gravity.END else Gravity.START
+        })
     }
 
-    private fun docToAcademy(doc: DocumentSnapshot?, id: String, fallbackName: String): Academy {
-        val name = (doc?.getString("name") ?: fallbackName).trim().ifEmpty { fallbackName }
-        val category = (doc?.getString("category") ?: "학원").trim().ifEmpty { "학원" }
-        val address = (doc?.getString("address") ?: "").trim()
-        val latitude = doc?.getDouble("latitude") ?: 0.0
-        val longitude = doc?.getDouble("longitude") ?: 0.0
-        val tuition = (doc?.getLong("tuition") ?: 0L).toInt()
-        val rating = doc?.getDouble("rating") ?: 0.0
-        val curriculum = (doc?.getString("curriculum") ?: "상세 커리큘럼 문의").trim().ifEmpty { "상세 커리큘럼 문의" }
-        val price = (doc?.getString("price") ?: "").trim()
-        val image = (doc?.getString("image") ?: "").trim()
-        val reviewCount = (doc?.getLong("reviewCount") ?: 0L).toInt()
-        val phone = (doc?.getString("phone") ?: "").trim()
+    private fun addBotMessage(message: String) = addBubble(message, false)
 
-        return Academy(
-            name = name,
-            category = category,
-            address = address,
-            latitude = latitude,
-            longitude = longitude,
-            tuition = tuition,
-            rating = rating,
-            curriculum = curriculum,
-            price = price,
-            image = image,
-            id = id,
-            reviewCount = reviewCount,
-            phone = phone
+    private fun addTextButton(title: String, onClick: () -> Unit): TextView {
+        val button = label(title, 13f, "#2E7D32").apply {
+            gravity = Gravity.CENTER
+            typeface = Typeface.DEFAULT_BOLD
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            setOnClickListener { onClick() }
+        }
+        addToChat(button, LinearLayout.LayoutParams(-2, -2).apply {
+            gravity = Gravity.CENTER_HORIZONTAL
+        })
+        return button
+    }
+
+    private fun clearChat() {
+        layoutChat.removeAllViews()
+        saveButton = null
+        savedDocId = null
+        savedTable = null
+        distanceCells = emptyList()
+        conversation.clear()
+        scrollQuestions.visibility = View.GONE
+    }
+
+    private fun showEmpty(message: String) {
+        clearChat()
+        val guide = label(message, 13f, "#888888").apply {
+            gravity = Gravity.CENTER
+            setPadding(0, dp(120), 0, 0)
+        }
+        addToChat(guide, LinearLayout.LayoutParams(-1, -2))
+    }
+
+    private fun createQuestions() {
+        scrollQuestions.visibility = View.GONE
+        val questions: List<Pair<String, () -> String>> = listOf(
+            "제일 추천하는 곳은 어디야?" to ::answerRecommend,
+            "수강료가 제일 싼 곳은 어디야?" to ::answerFee,
+            "지금 내 위치에서 어디가 제일 가까워?" to ::answerDistance,
+            "평점은 어디가 제일 높아?" to ::answerRating,
+            "학원 과정을 키워드로 정리해 줘" to ::answerCurriculum
         )
+        questions.forEach { (question, answer) ->
+            val chip = label(question, 13f, "#444444").apply {
+                background = rounded("#FFFFFF", 16).apply {
+                    setStroke(dp(1), Color.parseColor("#DDDDDD"))
+                }
+                setPadding(dp(14), dp(8), dp(14), dp(8))
+                setOnClickListener {
+                    if (academies.size < 2) return@setOnClickListener
+                    val request = loadRequest
+                    val reply = {
+                        if (request == loadRequest) {
+                            val text = answer()
+                            addBotMessage(text)
+                            conversation.add(mapOf("q" to question, "a" to text))
+                            markUnsaved()
+                        }
+                    }
+                    addBubble(question, true)
+                    val needsLocation = question.contains("위치") || question.contains("추천")
+                    if (needsLocation) withLocation { reply() } else reply()
+                }
+            }
+            layoutQuestions.addView(chip, LinearLayout.LayoutParams(-2, -2).apply {
+                marginEnd = dp(8)
+            })
+        }
     }
 
-    private fun bindComparison(left: Academy, right: Academy) {
-        val green = Color.parseColor("#16A34A")
-        val dark = Color.parseColor("#111827")
-        val gray = Color.parseColor("#6B7280")
-
-        val dong = extractDong(left.address).ifEmpty { extractDong(right.address) }
-        val headerPrefix = if (dong.isNotEmpty()) "선택하신 $dong · " else "선택하신 "
-        tvAiCompareDesc.text = "${headerPrefix}${left.category} 학원 2곳을 비교했어요"
-
-        tvLeftCategory.text = left.category
-        tvLeftAcademyName.text = left.name
-        tvLeftTagline.text = left.curriculum.lineSequence().firstOrNull()?.take(14) ?: left.category
-
-        tvRightCategory.text = right.category
-        tvRightAcademyName.text = right.name
-        tvRightTagline.text = right.curriculum.lineSequence().firstOrNull()?.take(14) ?: right.category
-
-        val leftFee = resolveTuition(left)
-        val rightFee = resolveTuition(right)
-        tvLeftTuition.text = formatTuition(leftFee, left.price)
-        tvRightTuition.text = formatTuition(rightFee, right.price)
-
-        if (leftFee > 0 && rightFee > 0 && leftFee != rightFee) {
-            val diffMan = abs(leftFee - rightFee) / 10000
-            val diffLabel = if (diffMan >= 1) "${diffMan}만원 저렴해요" else "${formatNumber(abs(leftFee - rightFee))}원 저렴해요"
-            if (leftFee < rightFee) {
-                tvLeftTuition.setTextColor(green)
-                tvLeftTuitionNote.setTextColor(green)
-                tvLeftTuitionNote.text = diffLabel
-                tvRightTuition.setTextColor(dark)
-                tvRightTuitionNote.setTextColor(gray)
-                tvRightTuitionNote.text = "교재비 별도 문의"
-            } else {
-                tvRightTuition.setTextColor(green)
-                tvRightTuitionNote.setTextColor(green)
-                tvRightTuitionNote.text = diffLabel
-                tvLeftTuition.setTextColor(dark)
-                tvLeftTuitionNote.setTextColor(gray)
-                tvLeftTuitionNote.text = "교재비 별도 문의"
-            }
-        } else {
-            tvLeftTuition.setTextColor(dark)
-            tvRightTuition.setTextColor(dark)
-            tvLeftTuitionNote.setTextColor(gray)
-            tvRightTuitionNote.setTextColor(gray)
-            tvLeftTuitionNote.text = "수강료 동일"
-            tvRightTuitionNote.text = "수강료 동일"
-        }
-
-        tvLeftCurriculum.text = left.curriculum
-        tvRightCurriculum.text = right.curriculum
-
-        tvLeftRating.text = String.format(Locale.KOREA, "★ %.1f (후기 %d개)", left.rating, left.reviewCount)
-        tvRightRating.text = String.format(Locale.KOREA, "★ %.1f (후기 %d개)", right.rating, right.reviewCount)
-
-        val leftDist = calcDistanceMeters(left)
-        val rightDist = calcDistanceMeters(right)
-        if (leftDist != null && rightDist != null) {
-            tvLeftDistance.text = formatDistance(leftDist)
-            tvRightDistance.text = formatDistance(rightDist)
-            val distDiff = abs(leftDist - rightDist)
-            if (distDiff >= 10) {
-                if (leftDist < rightDist) {
-                    tvLeftDistance.setTextColor(green)
-                    tvLeftDistanceNote.setTextColor(green)
-                    tvLeftDistanceNote.text = "${formatDistance(distDiff)} 더 가까워요"
-                    tvRightDistance.setTextColor(dark)
-                    tvRightDistanceNote.setTextColor(gray)
-                    tvRightDistanceNote.text = "현재 위치 기준"
+    private fun pickAcademies() {
+        val uid = auth.currentUser?.uid ?: return
+        db.collection("users").document(uid).collection("favorites").get()
+            .addOnSuccessListener(this) { snapshot ->
+                if (snapshot.size() < 2) {
+                    Toast.makeText(this, "학원을 2곳 이상 찜해 주세요.", Toast.LENGTH_SHORT).show()
                 } else {
-                    tvRightDistance.setTextColor(green)
-                    tvRightDistanceNote.setTextColor(green)
-                    tvRightDistanceNote.text = "${formatDistance(distDiff)} 더 가까워요"
-                    tvLeftDistance.setTextColor(dark)
-                    tvLeftDistanceNote.setTextColor(gray)
-                    tvLeftDistanceNote.text = "현재 위치 기준"
+                    showPicker(snapshot.documents)
                 }
+            }
+            .addOnFailureListener(this) {
+                Toast.makeText(this, "찜한 학원을 불러오지 못했어요.", Toast.LENGTH_SHORT).show()
+            }
+    }
+
+    private fun showPicker(favorites: List<DocumentSnapshot>) {
+        val dialog = BottomSheetDialog(this)
+        val selected = academies.map { it.id }.filter { id -> favorites.any { it.id == id } }.toMutableSet()
+
+        val done = MaterialButton(this).apply {
+            setTextColor(Color.WHITE)
+            backgroundTintList =
+                android.content.res.ColorStateList.valueOf(Color.parseColor("#2E7D32"))
+            cornerRadius = dp(8)
+        }
+
+        fun refresh() {
+            done.text = "비교하기 (${selected.size}/4)"
+            done.isEnabled = selected.size in 2..4
+            done.alpha = if (done.isEnabled) 1f else 0.5f
+        }
+
+        val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        favorites.forEach { doc ->
+            val box = CheckBox(this).apply {
+                text = doc.getString("name").orEmpty()
+                textSize = 15f
+                isChecked = doc.id in selected
+                minHeight = dp(48)
+                setOnCheckedChangeListener { button, checked ->
+                    if (checked && selected.size >= 4) {
+                        button.isChecked = false
+                        Toast.makeText(context, "4곳까지 선택할 수 있어요.", Toast.LENGTH_SHORT).show()
+                    } else {
+                        if (checked) selected.add(doc.id) else selected.remove(doc.id)
+                        refresh()
+                    }
+                }
+            }
+            list.addView(box)
+        }
+
+        done.setOnClickListener {
+            dialog.dismiss()
+            loadAcademies(selected.toList())
+        }
+        refresh()
+
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(24), dp(24), dp(24), dp(20))
+            addView(label("비교할 학원 (2~4곳)", 17f, "#1B1B1B").apply {
+                typeface = Typeface.DEFAULT_BOLD
+            })
+            addView(
+                ScrollView(context).apply { addView(list) },
+                LinearLayout.LayoutParams(-1, if (favorites.size > 6) dp(300) else -2)
+            )
+            addView(done, LinearLayout.LayoutParams(-1, dp(52)).apply { topMargin = dp(12) })
+        }
+        dialog.setContentView(content)
+        dialog.show()
+    }
+
+    private fun loadAcademies(ids: List<String>) {
+        val request = ++loadRequest
+        academies = emptyList()
+        clearChat()
+        addBotMessage("불러오는 중…")
+
+        fetchAcademies(ids, request) { loaded ->
+            clearChat()
+            if (loaded.size < 2) {
+                showEmpty("학원 정보를 불러오지 못했어요.")
             } else {
-                tvLeftDistance.setTextColor(dark)
-                tvRightDistance.setTextColor(dark)
-                tvLeftDistanceNote.setTextColor(gray)
-                tvRightDistanceNote.setTextColor(gray)
-                tvLeftDistanceNote.text = "현재 위치 기준"
-                tvRightDistanceNote.setTextColor(gray)
-                tvRightDistanceNote.text = "현재 위치 기준"
+                academies = loaded
+                showComparison()
             }
-        } else {
-            tvLeftDistance.setTextColor(dark)
-            tvRightDistance.setTextColor(dark)
-            tvLeftDistance.text = left.address.ifEmpty { "위치 정보 없음" }
-            tvRightDistance.text = right.address.ifEmpty { "위치 정보 없음" }
-            tvLeftDistanceNote.setTextColor(gray)
-            tvRightDistanceNote.setTextColor(gray)
-            tvLeftDistanceNote.text = "주소 기준"
-            tvRightDistanceNote.setTextColor(gray)
-            tvRightDistanceNote.text = "주소 기준"
         }
-
-        bindAiReport(left, right, leftFee, rightFee, leftDist, rightDist)
     }
 
-    private fun bindAiReport(
-        left: Academy,
-        right: Academy,
-        leftFee: Int,
-        rightFee: Int,
-        leftDist: Int?,
-        rightDist: Int?
-    ) {
-        val leftShort = left.name.removeSuffix("학원").trim().ifEmpty { left.name }
-        val rightShort = right.name.removeSuffix("학원").trim().ifEmpty { right.name }
+    private fun fetchAcademies(ids: List<String>, request: Int, onLoaded: (List<Academy>) -> Unit) {
+        val uid = auth.currentUser?.uid ?: return
+        val academyTasks = ids.map { db.collection("academies").document(it).get() }
+        val favoriteTasks = ids.map {
+            db.collection("users").document(uid).collection("favorites").document(it).get()
+        }
+        val reviewTasks = ids.map { db.collection("reviews").whereEqualTo("academyId", it).get() }
 
-        val headline = when {
-            leftFee > 0 && rightFee > 0 && leftFee < rightFee && right.rating > left.rating ->
-                "비용은 $leftShort, 평점은 $rightShort"
-            leftFee > 0 && rightFee > 0 && rightFee < leftFee && left.rating > right.rating ->
-                "비용은 $rightShort, 평점은 $leftShort"
-            leftDist != null && rightDist != null && leftDist < rightDist ->
-                "통학 거리는 $leftShort, 커리큘럼 비교 추천"
-            leftDist != null && rightDist != null && rightDist < leftDist ->
-                "통학 거리는 $rightShort, 커리큘럼 비교 추천"
-            else ->
-                "$leftShort vs $rightShort 핵심 비교"
-        }
-        tvReportHeadline.text = headline
+        Tasks.whenAllComplete(academyTasks + favoriteTasks + reviewTasks)
+            .addOnSuccessListener(this) {
+                if (request != loadRequest) return@addOnSuccessListener
 
-        val leftSummaryParts = mutableListOf<String>()
-        if (leftFee > 0 && rightFee > 0 && leftFee < rightFee) {
-            val diffMan = abs(leftFee - rightFee) / 10000
-            if (diffMan >= 1) leftSummaryParts.add("월 ${diffMan}만원 저렴하고")
-        }
-        if (leftDist != null && rightDist != null && leftDist < rightDist) {
-            leftSummaryParts.add("${formatDistance(rightDist - leftDist)} 더 가까워요.")
-        }
-        val leftFirstLine = if (leftSummaryParts.isNotEmpty()) {
-            "${leftShort}은 ${leftSummaryParts.joinToString(" ")}"
-        } else {
-            "${leftShort}은 ${formatTuition(leftFee, left.price)}에 수강할 수 있어요."
-        }
-        tvReportLeftBody.text = "$leftFirstLine\n${left.curriculum} 과정 중심으로 운영돼요."
-
-        val rightSummaryParts = mutableListOf<String>()
-        if (leftFee > 0 && rightFee > 0 && rightFee < leftFee) {
-            val diffMan = abs(leftFee - rightFee) / 10000
-            if (diffMan >= 1) rightSummaryParts.add("월 ${diffMan}만원 저렴하고")
-        }
-        if (leftDist != null && rightDist != null && rightDist < leftDist) {
-            rightSummaryParts.add("${formatDistance(leftDist - rightDist)} 더 가까워요.")
-        }
-        val rightFirstLine = if (rightSummaryParts.isNotEmpty()) {
-            "${rightShort}은 ${rightSummaryParts.joinToString(" ")}"
-        } else {
-            "${rightShort}은 평점 ★ ${String.format(Locale.KOREA, "%.1f", right.rating)}(후기 ${right.reviewCount}개)예요."
-        }
-        tvReportRightBody.text = "$rightFirstLine\n${right.curriculum} 과정을 제공해요."
+                val loaded = ids.indices.mapNotNull { i ->
+                    val doc = listOf(academyTasks[i], favoriteTasks[i])
+                        .firstOrNull { it.isSuccessful && it.result.exists() }
+                        ?.result ?: return@mapNotNull null
+                    val academy = runCatching {
+                        AcademyMapper.fromFields(ids[i], doc.data.orEmpty())
+                    }.getOrNull() ?: return@mapNotNull null
+                    val reviews: QuerySnapshot? =
+                        if (reviewTasks[i].isSuccessful) reviewTasks[i].result else null
+                    withReviews(academy, reviews)
+                }
+                onLoaded(loaded)
+            }
     }
 
-    private fun saveCompareResult() {
-        val left = loadedLeft
-        val right = loadedRight
-        if (left == null || right == null) {
-            Toast.makeText(this, "학원 정보를 아직 불러오는 중입니다. 잠시 후 다시 눌러 주세요.", Toast.LENGTH_SHORT).show()
-            return
-        }
-
-        val uid = auth.currentUser?.uid
-        if (uid == null) {
-            Toast.makeText(this, "로그인 후 비교 결과를 저장할 수 있습니다.", Toast.LENGTH_SHORT).show()
-            return
-        }
-
-        btnSaveCompareResult.isEnabled = false
-        val payload = hashMapOf(
-            "leftAcademyId" to left.id,
-            "leftAcademyName" to left.name,
-            "rightAcademyId" to right.id,
-            "rightAcademyName" to right.name,
-            "academiesTitle" to "${left.name} vs ${right.name}",
-            "summaryText" to tvReportHeadline.text.toString(),
-            "createdAt" to FieldValue.serverTimestamp()
+    private fun withReviews(academy: Academy, reviews: QuerySnapshot?): Academy {
+        if (reviews == null) return academy
+        val ratings = reviews.documents.mapNotNull { (it.get("rating") as? Number)?.toDouble() }
+        val all = if (academy.rating > 0.0) ratings + academy.rating else ratings
+        return academy.copy(
+            rating = if (all.isEmpty()) 0.0 else all.average(),
+            reviewCount = reviews.size()
         )
+    }
 
-        db.collection("users")
-            .document(uid)
-            .collection("saved_compares")
-            .add(payload)
-            .addOnSuccessListener {
-                Toast.makeText(this, "비교 결과가 저장되었습니다.", Toast.LENGTH_SHORT).show()
-                btnSaveCompareResult.text = "저장 완료"
+    private fun showComparison() {
+        distanceCells = addTable(
+            academies.map { academy ->
+                mapOf(
+                    "name" to academy.name,
+                    "category" to academy.category,
+                    "fee" to feeText(academy),
+                    "rating" to ratingText(academy),
+                    "distance" to distanceLabel(academy),
+                    "curriculum" to academy.curriculum
+                )
             }
-            .addOnFailureListener { e ->
-                btnSaveCompareResult.isEnabled = true
-                Toast.makeText(this, "저장 실패: ${e.localizedMessage ?: "권한 또는 네트워크를 확인해 주세요."}", Toast.LENGTH_LONG).show()
+        )
+        if (academies.map { it.category }.distinct().size > 1) {
+            addToChat(
+                label("분야가 다른 학원이 포함되어 있어요.", 12f, "#999999"),
+                LinearLayout.LayoutParams(-2, -2),
+                false
+            )
+        }
+        addBotMessage("궁금한 점을 아래에서 골라 물어보세요.")
+        saveButton = addTextButton("비교 결과 저장") { saveCompareResult() }
+
+        scrollQuestions.visibility = View.VISIBLE
+        scrollChat.post { scrollChat.scrollTo(0, 0) }
+
+        val request = loadRequest
+        withLocation {
+            if (request == loadRequest) {
+                academies.forEachIndexed { i, academy ->
+                    distanceCells.getOrNull(i)?.text = distanceLabel(academy)
+                }
             }
+        }
     }
 
-    private fun resolveTuition(academy: Academy): Int {
-        if (academy.tuition > 0) return academy.tuition
-        val digits = academy.price.filter { it.isDigit() }
-        return digits.toIntOrNull() ?: 0
+    private fun addTable(items: List<Map<*, *>>): List<TextView> {
+        val table = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val columnWidth = dp(if (items.size == 2) 130 else 112)
+
+        fun row(title: String, key: String, bold: Boolean = false): List<TextView> {
+            val line = LinearLayout(this).apply { setPadding(0, dp(9), 0, dp(9)) }
+            line.addView(label(title, 12f, "#999999"), LinearLayout.LayoutParams(dp(52), -2))
+            val cells = items.map { item ->
+                label(item[key]?.toString().orEmpty(), 12.5f, "#222222").apply {
+                    setPadding(dp(4), 0, dp(6), 0)
+                    if (bold) typeface = Typeface.DEFAULT_BOLD
+                }.also { line.addView(it, LinearLayout.LayoutParams(columnWidth, -2)) }
+            }
+            table.addView(line)
+            table.addView(
+                View(this).apply { setBackgroundColor(Color.parseColor("#EEEEEE")) },
+                LinearLayout.LayoutParams(-1, dp(1))
+            )
+            return cells
+        }
+
+        row("학원", "name", true)
+        row("분야", "category")
+        row("수강료", "fee")
+        row("평점", "rating")
+        val cells = row("거리", "distance")
+        row("과정", "curriculum")
+
+        val scroll = HorizontalScrollView(this).apply { addView(table) }
+        addToChat(scroll, LinearLayout.LayoutParams(-1, -2), false)
+        return cells
     }
 
-    private fun formatTuition(fee: Int, rawPrice: String): String {
-        if (fee > 0) return "${formatNumber(fee)}원"
-        return rawPrice.ifEmpty { "수강료 문의" }
+    private fun hasLocationPermission() = listOf(
+        Manifest.permission.ACCESS_FINE_LOCATION,
+        Manifest.permission.ACCESS_COARSE_LOCATION
+    ).any { ContextCompat.checkSelfPermission(this, it) == PackageManager.PERMISSION_GRANTED }
+
+    private fun withLocation(action: () -> Unit) {
+        if (coords != null) {
+            action()
+            return
+        }
+        locationWaiters.add(action)
+        if (locating) return
+        locating = true
+        if (hasLocationPermission()) {
+            fetchLocation()
+        } else {
+            locationPermission.launch(
+                arrayOf(
+                    Manifest.permission.ACCESS_FINE_LOCATION,
+                    Manifest.permission.ACCESS_COARSE_LOCATION
+                )
+            )
+        }
     }
 
-    private fun formatNumber(value: Int): String =
-        NumberFormat.getNumberInstance(Locale.KOREA).format(value)
+    private fun fetchLocation() {
+        locating = true
+        currentLocation.request { point ->
+            coords = point
+            finishLocating()
+        }
+    }
 
-    private fun calcDistanceMeters(academy: Academy): Int? {
+    private fun finishLocating() {
+        locating = false
+        val waiting = locationWaiters.toList()
+        locationWaiters.clear()
+        waiting.forEach { it() }
+    }
+
+    private fun fee(academy: Academy): Int =
+        if (academy.tuition > 0) academy.tuition
+        else academy.price.filter { it.isDigit() }.toIntOrNull() ?: 0
+
+    private fun feeText(academy: Academy): String = academy.price.ifBlank {
+        if (fee(academy) > 0) "${NumberFormat.getNumberInstance(Locale.KOREA).format(fee(academy))}원"
+        else "수강료 문의"
+    }
+
+    private fun ratingText(academy: Academy) =
+        String.format(Locale.KOREA, "★ %.1f (후기 %d)", academy.rating, academy.reviewCount)
+
+    private fun distance(academy: Academy): Int? {
+        val current = coords ?: return null
         if (academy.latitude == 0.0 || academy.longitude == 0.0) return null
-        val cur = currentCoords ?: return null
         val result = FloatArray(1)
-        Location.distanceBetween(cur.latitude, cur.longitude, academy.latitude, academy.longitude, result)
+        Location.distanceBetween(
+            current.latitude, current.longitude, academy.latitude, academy.longitude, result
+        )
         return result[0].roundToInt()
     }
 
-    private fun formatDistance(meters: Int): String =
+    private fun distanceText(meters: Int) =
         if (meters >= 1000) String.format(Locale.KOREA, "%.1fkm", meters / 1000.0) else "${meters}m"
 
-    private fun extractDong(address: String): String {
-        val token = address.split(" ").firstOrNull { it.endsWith("동") || it.endsWith("읍") || it.endsWith("면") }
-        return token ?: ""
+    private fun mixedFeeUnits() = academies.map { it.price.contains("회") }.distinct().size > 1
+
+    private fun feeNotice() =
+        if (mixedFeeUnits()) "\n\n월 수강료와 회당 수강료가 섞여 있으니 참고해 주세요." else ""
+
+    private fun distanceLabel(academy: Academy) =
+        distance(academy)?.let(::distanceText) ?: "확인 불가"
+
+    private fun particle(word: String, withFinal: String, withoutFinal: String): String {
+        val last = word.lastOrNull { it.isLetterOrDigit() } ?: return withoutFinal
+        val hasFinal = last in '가'..'힣' && (last - '가') % 28 != 0
+        return if (hasFinal) withFinal else withoutFinal
+    }
+
+    private fun subject(name: String) = name + particle(name, "이", "가")
+
+    private fun answerFee(): String {
+        val sorted = academies.filter { fee(it) > 0 }.sortedBy { fee(it) }
+        if (sorted.isEmpty()) return "수강료 정보가 없어요. 학원에 문의해 보세요."
+        val first = sorted.first()
+        val rest = sorted.drop(1).joinToString("\n") { "${it.name}  ${feeText(it)}" }
+        val answer = "${subject(first.name)} 제일 저렴해요. (${feeText(first)})"
+        return (if (rest.isEmpty()) answer else "$answer\n\n$rest") + feeNotice()
+    }
+
+    private fun answerDistance(): String {
+        val sorted = academies.mapNotNull { a -> distance(a)?.let { a to it } }.sortedBy { it.second }
+        if (sorted.isEmpty()) {
+            return "지금 위치를 확인하지 못했어요. 휴대폰의 위치 기능을 켜고 위치 권한을 허용한 뒤 다시 물어봐 주세요."
+        }
+        val (first, meters) = sorted.first()
+        val rest = sorted.drop(1).joinToString("\n") { (a, m) -> "${a.name}  ${distanceText(m)}" }
+        val answer = "${subject(first.name)} 제일 가까워요. (직선거리 ${distanceText(meters)})"
+        return if (rest.isEmpty()) answer else "$answer\n\n$rest"
+    }
+
+    private fun answerRating(): String {
+        val sorted = academies.sortedByDescending { it.rating }
+        val first = sorted.first()
+        val rest = sorted.drop(1).joinToString("\n") { "${it.name}  ${ratingText(it)}" }
+        return "${subject(first.name)} 평점이 제일 높아요. ${ratingText(first)}\n\n$rest"
+    }
+
+    private fun keywords(curriculum: String): String {
+        val skip = setOf("및", "과정", "수업", "클래스", "대비", "위한", "중심", "전문", "마스터", "원데이")
+        val words = curriculum.split(Regex("[\\s,·/&+()]+"))
+            .map { it.trim() }
+            .filter { it.length >= 2 && it !in skip }
+            .distinct()
+            .take(5)
+        return if (words.isEmpty()) "과정 정보 없음" else words.joinToString("  ") { "#$it" }
+    }
+
+    private fun answerCurriculum(): String =
+        "과정을 키워드로 정리했어요.\n\n" +
+                academies.joinToString("\n\n") { "${it.name}\n${keywords(it.curriculum)}" }
+
+    private fun recommended(): Academy {
+        val fees = academies.map { fee(it) }
+        val distances = academies.map { distance(it) }
+        val useFee = fees.all { it > 0 } && !mixedFeeUnits()
+        val useDistance = distances.all { it != null }
+
+        return academies.indices.maxByOrNull { i ->
+            var score = academies[i].rating / 5.0 * 0.4
+            if (useFee) score += fees.minOf { it }.toDouble() / fees[i] * 0.35
+            if (useDistance) {
+                val nearest = distances.filterNotNull().minOf { it }
+                score += (nearest + 100.0) / (distances[i]!! + 100.0) * 0.25
+            }
+            score
+        }?.let { academies[it] } ?: academies.first()
+    }
+
+    private fun answerRecommend(): String {
+        val best = recommended()
+        val criteria = mutableListOf("평점")
+        if (academies.all { fee(it) > 0 } && !mixedFeeUnits()) criteria.add("수강료")
+        if (academies.all { distance(it) != null }) criteria.add("거리")
+
+        val details = mutableListOf(ratingText(best), feeText(best))
+        distance(best)?.let { details.add(distanceText(it)) }
+
+        return "${best.name}${particle(best.name, "을", "를")} 추천해요.\n" +
+                "${details.joinToString(" · ")}\n\n" +
+                "${criteria.joinToString("·")}${particle(criteria.last(), "을", "를")} 함께 본 결과예요." +
+                feeNotice()
+    }
+
+    private fun markUnsaved() {
+        saveButton?.apply {
+            isEnabled = true
+            text = if (savedDocId == null) "비교 결과 저장" else "추가한 대화 저장"
+        }
+        scrollChat.post { scrollChat.smoothScrollTo(0, layoutChat.height) }
+    }
+
+    private fun saveCompareResult() {
+        val uid = auth.currentUser?.uid ?: return
+        val button = saveButton ?: return
+        if (academies.size < 2) return
+        button.isEnabled = false
+
+        val request = loadRequest
+        val collection = db.collection("users").document(uid).collection("saved_compares")
+        val target = collection.document()
+        val previousId = savedDocId
+        val payload = hashMapOf(
+            "leftAcademyId" to academies[0].id,
+            "leftAcademyName" to academies[0].name,
+            "rightAcademyId" to academies[1].id,
+            "rightAcademyName" to academies[1].name,
+            "academyIds" to academies.map { it.id },
+            "academiesTitle" to academies.joinToString(" vs ") { it.name },
+            "summaryText" to "추천: ${recommended().name}",
+            "table" to (savedTable ?: academies.map {
+                mapOf(
+                    "name" to it.name,
+                    "category" to it.category,
+                    "fee" to feeText(it),
+                    "rating" to ratingText(it),
+                    "distance" to distanceLabel(it),
+                    "curriculum" to it.curriculum
+                )
+            }),
+            "conversation" to conversation.toList(),
+            "createdAt" to FieldValue.serverTimestamp()
+        )
+        val count = conversation.size
+
+        target.set(payload)
+            .addOnSuccessListener(this) {
+                previousId?.let { collection.document(it).delete() }
+                if (request != loadRequest) return@addOnSuccessListener
+                savedDocId = target.id
+                if (conversation.size == count) button.text = "저장 완료" else markUnsaved()
+            }
+            .addOnFailureListener(this) { e ->
+                button.isEnabled = true
+                Toast.makeText(this, "저장 실패: ${e.localizedMessage}", Toast.LENGTH_LONG).show()
+            }
+    }
+
+    private fun loadSaved(savedId: String, ids: List<String>) {
+        val uid = auth.currentUser?.uid ?: return
+        val request = ++loadRequest
+        clearChat()
+        addBotMessage("불러오는 중…")
+
+        db.collection("users").document(uid).collection("saved_compares").document(savedId).get()
+            .addOnSuccessListener(this) { doc ->
+                if (request != loadRequest) return@addOnSuccessListener
+                val table = (doc.get("table") as? List<*>)?.filterIsInstance<Map<*, *>>().orEmpty()
+                if (table.isEmpty()) {
+                    if (ids.size >= 2) loadAcademies(ids) else showEmpty("저장된 내용이 없어요.")
+                    return@addOnSuccessListener
+                }
+                clearChat()
+                val date = doc.getTimestamp("createdAt")?.toDate()?.let {
+                    SimpleDateFormat("yyyy.MM.dd HH:mm", Locale.KOREA).format(it)
+                }.orEmpty()
+                addToChat(
+                    label("$date 저장한 내용", 12f, "#999999"),
+                    LinearLayout.LayoutParams(-2, -2),
+                    false
+                )
+                addTable(table)
+                (doc.get("conversation") as? List<*>)?.filterIsInstance<Map<*, *>>()?.forEach {
+                    val question = it["q"]?.toString().orEmpty()
+                    val answer = it["a"]?.toString().orEmpty()
+                    addBubble(question, true)
+                    addBotMessage(answer)
+                    conversation.add(mapOf("q" to question, "a" to answer))
+                }
+                savedDocId = savedId
+                savedTable = table
+                scrollChat.post { scrollChat.scrollTo(0, 0) }
+
+                fetchAcademies(ids, request) { loaded ->
+                    if (loaded.size < 2) return@fetchAcademies
+                    academies = loaded
+                    saveButton = addTextButton("저장 완료") { saveCompareResult() }.apply {
+                        isEnabled = false
+                    }
+                    scrollQuestions.visibility = View.VISIBLE
+                    scrollChat.post { scrollChat.scrollTo(0, 0) }
+                }
+            }
+            .addOnFailureListener(this) {
+                if (request == loadRequest) showEmpty("저장된 내용을 불러오지 못했어요.")
+            }
     }
 }

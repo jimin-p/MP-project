@@ -176,6 +176,9 @@ class HomeActivity : AuthenticatedActivity() {
             bottomSheet.visibility = View.VISIBLE
             toast("홈 화면입니다.")
         }
+        findViewById<View>(R.id.navAiCompare).setOnClickListener {
+            AiCompareActivity.start(this)
+        }
         findViewById<View>(R.id.navFavorites).setOnClickListener {
             startActivity(Intent(this, FavoritesActivity::class.java))
         }

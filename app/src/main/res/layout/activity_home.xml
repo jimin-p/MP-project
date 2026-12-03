@@ -8,7 +8,6 @@
     android:background="#F8F9FA"
     tools:context=".HomeActivity">
 
-    <!-- 1. 상단 검색바 -->
     <LinearLayout
         android:id="@+id/searchBarLayout"
         android:layout_width="0dp"
@@ -48,7 +47,6 @@
             app:tint="#999999" />
     </LinearLayout>
 
-    <!-- 2. 카테고리 칩 가로 스크롤 -->
     <HorizontalScrollView
         android:id="@+id/categoryScroll"
         android:layout_width="0dp"
@@ -150,7 +148,6 @@
         </LinearLayout>
     </HorizontalScrollView>
 
-    <!-- 3. 지도 영역 (상단 및 중간 버튼 포함) -->
     <androidx.cardview.widget.CardView
         android:id="@+id/mapContainer"
         android:layout_width="0dp"
@@ -184,7 +181,6 @@
                 android:textColor="#333333"
                 android:textSize="11sp" />
 
-            <!-- 현 지도에서 검색 버튼 -->
             <Button
                 android:id="@+id/btnSearchNearby"
                 android:layout_width="wrap_content"
@@ -197,7 +193,6 @@
                 android:textSize="12sp"
                 app:cornerRadius="18dp" />
 
-            <!-- 목록 보기 버튼 -->
             <Button
                 android:id="@+id/btnShowList"
                 android:layout_width="wrap_content"
@@ -212,7 +207,6 @@
         </FrameLayout>
     </androidx.cardview.widget.CardView>
 
-    <!-- 4. 하단 스와이프형 학원 정보 카드 영역 (핸들바 포함) -->
     <LinearLayout
         android:id="@+id/bottomSheetLayout"
         android:layout_width="0dp"
@@ -226,7 +220,6 @@
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent">
 
-        <!-- 위로 올릴 수 있음을 나타내는 핸들바 -->
         <FrameLayout
             android:id="@+id/resultHandle"
             android:layout_width="match_parent"
@@ -241,7 +234,6 @@
                 android:background="#BBBBBB" />
         </FrameLayout>
 
-        <!-- 상단 타이틀 및 정렬 탭 -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -280,7 +272,6 @@
 
     </LinearLayout>
 
-    <!-- 상단 구분선 -->
     <View
         android:id="@+id/bottomNavDivider"
         android:layout_width="0dp"
@@ -290,7 +281,6 @@
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent" />
 
-    <!-- 5. 고정 하단 내비게이션 바 (홈 / 찜한 학원 / 마이페이지) -->
     <LinearLayout
         android:id="@+id/bottomNavBar"
         android:layout_width="0dp"
@@ -302,7 +292,6 @@
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent">
 
-        <!-- 홈 (활성화: #2E7D32) -->
         <LinearLayout
             android:id="@+id/navHome"
             android:layout_width="0dp"
@@ -330,7 +319,32 @@
                 android:textStyle="bold" />
         </LinearLayout>
 
-        <!-- 찜한 학원 -->
+        <LinearLayout
+            android:id="@+id/navAiCompare"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center"
+            android:orientation="vertical">
+
+            <ImageView
+                android:layout_width="24dp"
+                android:layout_height="24dp"
+                android:src="@drawable/ic_nav_compare"
+                app:tint="#9E9E9E" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="3dp"
+                android:text="AI 비교"
+                android:textColor="#9E9E9E"
+                android:textSize="11sp" />
+        </LinearLayout>
+
         <LinearLayout
             android:id="@+id/navFavorites"
             android:layout_width="0dp"
@@ -357,7 +371,6 @@
                 android:textSize="11sp" />
         </LinearLayout>
 
-        <!-- 마이페이지 -->
         <LinearLayout
             android:id="@+id/navMyPage"
             android:layout_width="0dp"
