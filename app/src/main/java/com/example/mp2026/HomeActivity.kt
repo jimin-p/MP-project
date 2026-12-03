@@ -2,14 +2,18 @@ package com.example.mp2026
 
 import android.Manifest
 import android.animation.ValueAnimator
+import android.app.Activity
 import android.content.Intent
 import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.ColorMatrix
 import android.graphics.ColorMatrixColorFilter
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.text.InputType
 import android.util.Log
+import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
@@ -43,6 +47,7 @@ class HomeActivity : AuthenticatedActivity() {
     private var mappedItems: List<Academy> = emptyList()
     private var resultsExpanded = false
     private var handleOnly = false
+    private var isFilterDialogOpen = false
     private val categories = mapOf(
         R.id.btnHomeAll to "전체",
         R.id.btnHomeEdu to "입시교육",
@@ -54,6 +59,19 @@ class HomeActivity : AuthenticatedActivity() {
     private val locationPermission = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { grants ->
         if (grants.values.any { it }) requestLocation()
         else toast("위치 권한 없이도 이름·카테고리로 검색할 수 있습니다.")
+    }
+    private val searchLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            val data = result.data ?: return@registerForActivityResult
+            val keyword = data.getStringExtra(SearchActivity.EXTRA_RESULT_KEYWORD).orEmpty()
+            val category = data.getStringExtra(SearchActivity.EXTRA_RESULT_CATEGORY)
+            val nextSearch = if (category != null) {
+                viewModel.search.copy(keyword = keyword, category = category)
+            } else {
+                viewModel.search.copy(keyword = keyword)
+            }
+            viewModel.updateSearch(nextSearch)
+        }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -67,6 +85,16 @@ class HomeActivity : AuthenticatedActivity() {
         handleOnly = savedInstanceState?.getBoolean("handleOnly") == true
         bindResultHandle(savedInstanceState?.getBoolean("resultsExpanded") == true)
         viewModel = ViewModelProvider(this)[AcademyViewModel::class.java]
+        if (savedInstanceState == null) {
+            viewModel.updateSearch(
+                AcademySearch(
+                    category = "전체",
+                    maxTuition = null,
+                    minRating = 0.0,
+                    radiusKm = null
+                )
+            )
+        }
         location = CurrentLocation(this)
         map = findViewById(R.id.academyMap)
         map.setTileSource(TileSourceFactory.MAPNIK)
@@ -102,7 +130,13 @@ class HomeActivity : AuthenticatedActivity() {
             }
         }
 
-        findViewById<View>(R.id.searchBarLayout).setOnClickListener { searchDialog() }
+        findViewById<View>(R.id.searchBarLayout).setOnClickListener {
+            searchLauncher.launch(
+                Intent(this, SearchActivity::class.java).apply {
+                    putExtra(SearchActivity.EXTRA_INITIAL_KEYWORD, viewModel.search.keyword)
+                }
+            )
+        }
         findViewById<View>(R.id.btnClearSearch).setOnClickListener {
             viewModel.updateSearch(viewModel.search.copy(keyword = ""))
         }
@@ -295,65 +329,207 @@ class HomeActivity : AuthenticatedActivity() {
             AcademySort.DISTANCE -> "거리순 ▾"
             AcademySort.TUITION -> "수강료순 ▾"
         }
+        updateChipHighlightUi(state.search)
+    }
+
+    private fun updateChipHighlightUi(search: AcademySearch = viewModel.search) {
+        val hasFilterCondition = search.maxTuition != null ||
+                search.minRating > 0.0 ||
+                search.radiusKm != null
+        val filterActive = isFilterDialogOpen || hasFilterCondition
+
         categories.forEach { (id, category) ->
             findViewById<Button>(id).apply {
-                isSelected = state.search.category == category
-                backgroundTintList = ColorStateList.valueOf(if (isSelected) Color.rgb(46, 125, 50) else Color.WHITE)
-                setTextColor(if (isSelected) Color.WHITE else Color.rgb(51, 51, 51))
+                val selected = search.category == category
+                isSelected = selected
+                backgroundTintList = ColorStateList.valueOf(if (selected) Color.rgb(46, 125, 50) else Color.WHITE)
+                setTextColor(if (selected) Color.WHITE else Color.rgb(51, 51, 51))
             }
+        }
+        findViewById<Button>(R.id.btnHomeFilter).apply {
+            isSelected = filterActive
+            backgroundTintList = ColorStateList.valueOf(if (filterActive) Color.rgb(46, 125, 50) else Color.WHITE)
+            setTextColor(if (filterActive) Color.WHITE else Color.rgb(51, 51, 51))
         }
     }
 
-    private fun searchDialog() {
-        val field = EditText(this).apply {
-            hint = "학원명, 지역 또는 관심 분야"
-            setSingleLine(true)
-            setText(viewModel.search.keyword)
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+
+    private fun styledInput(
+        hintText: String,
+        initialValue: String,
+        inputTypeFlag: Int
+    ): EditText = EditText(this).apply {
+        hint = hintText
+        inputType = inputTypeFlag
+        setText(initialValue)
+        setTextColor(Color.parseColor("#1B1B1B"))
+        setHintTextColor(Color.parseColor("#9E9E9E"))
+        textSize = 14f
+        setSingleLine(true)
+        setPadding(dp(14), dp(11), dp(14), dp(11))
+        background = GradientDrawable().apply {
+            cornerRadius = dp(10).toFloat()
+            setColor(Color.parseColor("#F5F7F6"))
+            setStroke(dp(1), Color.parseColor("#DCE3DF"))
         }
-        AlertDialog.Builder(this).setTitle("학원 검색").setView(field)
-            .setNegativeButton("취소", null)
-            .setPositiveButton("검색") { _, _ ->
-                viewModel.updateSearch(viewModel.search.copy(keyword = field.text.toString().trim()))
+    }
+
+    private fun sectionLabel(title: String, subtitle: String? = null): LinearLayout =
+        LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply {
+                topMargin = dp(12)
+                bottomMargin = dp(6)
             }
-            .show()
+            addView(TextView(this@HomeActivity).apply {
+                text = title
+                setTextColor(Color.parseColor("#1B1B1B"))
+                textSize = 13f
+                setTypeface(typeface, Typeface.BOLD)
+            })
+            if (subtitle != null) {
+                addView(TextView(this@HomeActivity).apply {
+                    text = subtitle
+                    setTextColor(Color.parseColor("#777777"))
+                    textSize = 11f
+                    topMarginCompat(dp(2))
+                })
+            }
+        }
+
+    private fun View.topMarginCompat(margin: Int) {
+        layoutParams = (layoutParams as? LinearLayout.LayoutParams ?: LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT
+        )).apply { topMargin = margin }
     }
 
     private fun filterDialog() {
         val search = viewModel.search
-        val fields = LinearLayout(this).apply {
+        val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            val padding = (20 * resources.displayMetrics.density).toInt()
-            setPadding(padding, 0, padding, 0)
+            setPadding(dp(20), dp(8), dp(20), dp(4))
         }
-        fun input(hintText: String, value: String): EditText = EditText(this).apply {
-            hint = hintText
-            inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
-            setText(value)
-            fields.addView(this)
+
+        root.addView(sectionLabel("최대 월 수강료", "예: 300000 (비우면 제한 없음)"))
+        val tuition = styledInput(
+            hintText = "금액 입력 (원)",
+            initialValue = search.maxTuition?.toString().orEmpty(),
+            inputTypeFlag = InputType.TYPE_CLASS_NUMBER
+        )
+        root.addView(tuition)
+
+        root.addView(sectionLabel("최소 평점", "빠른 선택 또는 직접 입력 (0 ~ 5.0)"))
+        val rating = styledInput(
+            hintText = "최소 평점 (예: 4.0)",
+            initialValue = if (search.minRating > 0.0) search.minRating.toString() else "",
+            inputTypeFlag = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
+        )
+
+        val ratingPresets = listOf("전체" to null, "3.5↑" to 3.5, "4.0↑" to 4.0, "4.5↑" to 4.5)
+        val chipRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = dp(8) }
         }
-        val tuition = input("최대 월 수강료 (원, 비우면 제한 없음)", search.maxTuition?.toString().orEmpty())
-        val rating = input("최소 평점 (0~5)", search.minRating.toString())
-        val radius = input("검색 반경 (km, 비우면 제한 없음)", search.radiusKm?.toString().orEmpty())
-        val dialog = AlertDialog.Builder(this).setTitle("검색 필터").setView(fields)
+        val chipViews = mutableListOf<Pair<TextView, Double?>>()
+
+        fun refreshRatingChips(currentValue: Double?) {
+            chipViews.forEach { (tv, presetVal) ->
+                val active = (currentValue == null && presetVal == null) ||
+                        (currentValue != null && presetVal != null && kotlin.math.abs(currentValue - presetVal) < 0.05)
+                tv.setTextColor(Color.parseColor(if (active) "#FFFFFF" else "#2E7D32"))
+                tv.setTypeface(tv.typeface, if (active) Typeface.BOLD else Typeface.NORMAL)
+                tv.background = GradientDrawable().apply {
+                    cornerRadius = dp(16).toFloat()
+                    setColor(Color.parseColor(if (active) "#2E7D32" else "#E8F5E9"))
+                }
+            }
+        }
+
+        ratingPresets.forEachIndexed { idx, (label, value) ->
+            val chip = TextView(this).apply {
+                text = label
+                textSize = 12f
+                setPadding(dp(12), dp(6), dp(12), dp(6))
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply {
+                    if (idx > 0) marginStart = dp(8)
+                }
+                setOnClickListener {
+                    rating.setText(value?.toString().orEmpty())
+                    rating.error = null
+                    refreshRatingChips(value)
+                }
+            }
+            chipViews.add(chip to value)
+            chipRow.addView(chip)
+        }
+        refreshRatingChips(if (search.minRating > 0.0) search.minRating else null)
+        root.addView(chipRow)
+        root.addView(rating)
+
+        root.addView(sectionLabel("검색 반경", "기준 위치 설정 시 사용 가능 (비우면 제한 없음)"))
+        val radius = styledInput(
+            hintText = "반경 입력 (km)",
+            initialValue = search.radiusKm?.toString().orEmpty(),
+            inputTypeFlag = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
+        )
+        root.addView(radius)
+
+        val dialog = AlertDialog.Builder(this)
+            .setTitle("검색 필터")
+            .setView(root)
             .setNegativeButton("취소", null)
-            .setNeutralButton("초기화") { _, _ -> viewModel.updateSearch(AcademySearch(origin = search.origin)) }
-            .setPositiveButton("적용", null).create()
+            .setNeutralButton("초기화") { _, _ ->
+                viewModel.updateSearch(search.copy(maxTuition = null, minRating = 0.0, radiusKm = null))
+            }
+            .setPositiveButton("적용", null)
+            .create()
+
+        isFilterDialogOpen = true
+        updateChipHighlightUi(search)
+        dialog.setOnDismissListener {
+            isFilterDialogOpen = false
+            updateChipHighlightUi()
+        }
+
         dialog.setOnShowListener {
-            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-                val max = tuition.text.toString().trim().let { if (it.isEmpty()) null else it.toIntOrNull() }
-                val min = rating.text.toString().trim().ifEmpty { "0" }.toDoubleOrNull()
-                val km = radius.text.toString().trim().let { if (it.isEmpty()) null else it.toDoubleOrNull() }
-                when {
-                    tuition.text.isNotBlank() && (max == null || max < 0) -> tuition.error = "0 이상의 정수를 입력해 주세요."
-                    min == null || !min.isFinite() || min !in 0.0..5.0 -> rating.error = "0~5 사이의 평점을 입력해 주세요."
-                    radius.text.isNotBlank() && (km == null || !km.isFinite() || km <= 0) -> radius.error = "0보다 큰 거리를 입력해 주세요."
-                    km != null && search.origin == null -> radius.error = "홈의 위치 검색 버튼으로 기준 위치를 먼저 설정해 주세요."
-                    else -> {
-                        viewModel.updateSearch(search.copy(maxTuition = max, minRating = min!!, radiusKm = km))
-                        dialog.dismiss()
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).apply {
+                setTextColor(Color.parseColor("#2E7D32"))
+                setTypeface(typeface, Typeface.BOLD)
+                setOnClickListener {
+                    val max = tuition.text.toString().trim().let { if (it.isEmpty()) null else it.toIntOrNull() }
+                    val minRaw = rating.text.toString().trim()
+                    val min = if (minRaw.isEmpty()) 0.0 else minRaw.toDoubleOrNull()
+                    val km = radius.text.toString().trim().let { if (it.isEmpty()) null else it.toDoubleOrNull() }
+                    when {
+                        tuition.text.isNotBlank() && (max == null || max < 0) ->
+                            tuition.error = "0 이상의 정수를 입력해 주세요."
+                        min == null || !min.isFinite() || min !in 0.0..5.0 ->
+                            rating.error = "0~5 사이의 평점을 입력해 주세요."
+                        radius.text.isNotBlank() && (km == null || !km.isFinite() || km <= 0) ->
+                            radius.error = "0보다 큰 거리를 입력해 주세요."
+                        km != null && search.origin == null ->
+                            radius.error = "내 위치로 검색을 먼저 눌러 기준 위치를 설정해 주세요."
+                        else -> {
+                            viewModel.updateSearch(search.copy(maxTuition = max, minRating = min!!, radiusKm = km))
+                            dialog.dismiss()
+                        }
                     }
                 }
             }
+            dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setTextColor(Color.parseColor("#666666"))
+            dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setTextColor(Color.parseColor("#666666"))
         }
         dialog.show()
     }

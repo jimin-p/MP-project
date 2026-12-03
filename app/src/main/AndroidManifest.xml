@@ -16,6 +16,7 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.Mp2026">
         <activity android:name=".HomeActivity" android:exported="false" />
+        <activity android:name=".SearchActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".SignUpActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".AcademyListActivity" android:exported="false" />
         <activity android:name=".AcademyDetailActivity" android:exported="false" />

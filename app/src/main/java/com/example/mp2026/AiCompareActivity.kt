@@ -22,6 +22,13 @@ import kotlin.math.roundToInt
 
 class AiCompareActivity : AuthenticatedActivity() {
 
+    companion object {
+        const val EXTRA_LEFT_ACADEMY_ID = "compare_academy_1_id"
+        const val EXTRA_LEFT_ACADEMY_NAME = "compare_academy_1_name"
+        const val EXTRA_RIGHT_ACADEMY_ID = "compare_academy_2_id"
+        const val EXTRA_RIGHT_ACADEMY_NAME = "compare_academy_2_name"
+    }
+
     private val db: FirebaseFirestore by lazy { FirebaseFirestore.getInstance() }
     private val auth: FirebaseAuth by lazy { FirebaseAuth.getInstance() }
     private val currentLocation by lazy { CurrentLocation(this) }
@@ -67,10 +74,10 @@ class AiCompareActivity : AuthenticatedActivity() {
             finish()
         }
 
-        val id1 = intent.getStringExtra("compare_academy_1_id").orEmpty()
-        val name1 = intent.getStringExtra("compare_academy_1_name").orEmpty()
-        val id2 = intent.getStringExtra("compare_academy_2_id").orEmpty()
-        val name2 = intent.getStringExtra("compare_academy_2_name").orEmpty()
+        val id1 = intent.getStringExtra(EXTRA_LEFT_ACADEMY_ID).orEmpty()
+        val name1 = intent.getStringExtra(EXTRA_LEFT_ACADEMY_NAME).orEmpty()
+        val id2 = intent.getStringExtra(EXTRA_RIGHT_ACADEMY_ID).orEmpty()
+        val name2 = intent.getStringExtra(EXTRA_RIGHT_ACADEMY_NAME).orEmpty()
 
         if (id1.isBlank() || id2.isBlank()) {
             Toast.makeText(this, "비교할 학원 2곳을 먼저 선택해 주세요.", Toast.LENGTH_SHORT).show()
@@ -359,8 +366,13 @@ class AiCompareActivity : AuthenticatedActivity() {
     }
 
     private fun saveCompareResult() {
-        val left = loadedLeft ?: return
-        val right = loadedRight ?: return
+        val left = loadedLeft
+        val right = loadedRight
+        if (left == null || right == null) {
+            Toast.makeText(this, "학원 정보를 아직 불러오는 중입니다. 잠시 후 다시 눌러 주세요.", Toast.LENGTH_SHORT).show()
+            return
+        }
+
         val uid = auth.currentUser?.uid
         if (uid == null) {
             Toast.makeText(this, "로그인 후 비교 결과를 저장할 수 있습니다.", Toast.LENGTH_SHORT).show()
@@ -386,9 +398,9 @@ class AiCompareActivity : AuthenticatedActivity() {
                 Toast.makeText(this, "비교 결과가 저장되었습니다.", Toast.LENGTH_SHORT).show()
                 btnSaveCompareResult.text = "저장 완료"
             }
-            .addOnFailureListener {
+            .addOnFailureListener { e ->
                 btnSaveCompareResult.isEnabled = true
-                Toast.makeText(this, "저장에 실패했습니다. 다시 시도해 주세요.", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, "저장 실패: ${e.localizedMessage ?: "권한 또는 네트워크를 확인해 주세요."}", Toast.LENGTH_LONG).show()
             }
     }
 

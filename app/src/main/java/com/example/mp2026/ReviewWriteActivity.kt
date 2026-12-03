@@ -178,7 +178,7 @@ class ReviewWriteActivity : AuthenticatedActivity() {
                 "rating" to selectedRating.toDouble(),
                 "content" to content,
                 "receiptVerified" to true,
-                "receiptFileName" to receiptFileName,
+                "receiptFileName" to receiptFileName.ifBlank { "영수증_인증본.jpg" },
                 "createdAt" to FieldValue.serverTimestamp()
             )
 

@@ -1,5 +1,6 @@
 package com.example.mp2026
 
+import android.content.Intent
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
@@ -19,6 +20,8 @@ import java.util.Locale
 
 data class SavedCompareUi(
     val id: String,
+    val leftAcademyId: String,
+    val rightAcademyId: String,
     val category: String,
     val savedDateText: String,
     val academiesTitle: String,
@@ -52,9 +55,7 @@ class SavedComparesActivity : AppCompatActivity() {
         adapter = SavedCompareAdapter(
             items = emptyList(),
             onDeleteClick = { item -> deleteCompare(item.id) },
-            onViewDetailClick = { item ->
-                Toast.makeText(this, "${item.academiesTitle} · ${item.summaryText}", Toast.LENGTH_SHORT).show()
-            }
+            onViewDetailClick = { item -> openCompareDetail(item) }
         )
 
         rvSavedCompares = findViewById<RecyclerView>(R.id.rvSavedCompares).apply {
@@ -95,6 +96,8 @@ class SavedComparesActivity : AppCompatActivity() {
                 }
 
                 val list = snapshot.documents.map { doc ->
+                    val leftId = (doc.getString("leftAcademyId") ?: "").trim()
+                    val rightId = (doc.getString("rightAcademyId") ?: "").trim()
                     val leftName = (doc.getString("leftAcademyName") ?: "학원 1").trim()
                     val rightName = (doc.getString("rightAcademyName") ?: "학원 2").trim()
                     val title = (doc.getString("academiesTitle") ?: "").trim()
@@ -107,6 +110,8 @@ class SavedComparesActivity : AppCompatActivity() {
 
                     SavedCompareUi(
                         id = doc.id,
+                        leftAcademyId = leftId,
+                        rightAcademyId = rightId,
                         category = category,
                         savedDateText = dateText,
                         academiesTitle = title,
@@ -118,6 +123,22 @@ class SavedComparesActivity : AppCompatActivity() {
                 savedCompares.addAll(list)
                 renderSavedComparesUi()
             }
+    }
+
+    private fun openCompareDetail(item: SavedCompareUi) {
+        if (item.leftAcademyId.isBlank() || item.rightAcademyId.isBlank()) {
+            Toast.makeText(this, "비교할 학원 정보가 없어 리포트를 열 수 없습니다.", Toast.LENGTH_SHORT).show()
+            return
+        }
+
+        val names = item.academiesTitle.split(" vs ", limit = 2)
+        val intent = Intent(this, AiCompareActivity::class.java).apply {
+            putExtra(AiCompareActivity.EXTRA_LEFT_ACADEMY_ID, item.leftAcademyId)
+            putExtra(AiCompareActivity.EXTRA_LEFT_ACADEMY_NAME, names.getOrNull(0).orEmpty())
+            putExtra(AiCompareActivity.EXTRA_RIGHT_ACADEMY_ID, item.rightAcademyId)
+            putExtra(AiCompareActivity.EXTRA_RIGHT_ACADEMY_NAME, names.getOrNull(1).orEmpty())
+        }
+        startActivity(intent)
     }
 
     private fun deleteCompare(id: String) {

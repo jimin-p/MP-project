@@ -15,6 +15,16 @@ service cloud.firestore {
       allow write: if false;
     }
 
+    match /reviews/{reviewId} {
+      allow read: if signedIn();
+      allow create: if signedIn()
+        && request.resource.data.userId == request.auth.uid
+        && request.resource.data.academyName is string
+        && request.resource.data.rating is number
+        && request.resource.data.content is string;
+      allow update, delete: if signedIn() && resource.data.userId == request.auth.uid;
+    }
+
     match /users/{uid} {
       function validProfile() {
         let data = request.resource.data;

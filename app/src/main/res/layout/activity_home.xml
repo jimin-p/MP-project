@@ -144,7 +144,7 @@
                 android:backgroundTint="#FFFFFF"
                 android:insetTop="0dp"
                 android:insetBottom="0dp"
-                android:text="🎛️ 필터"
+                android:text="필터"
                 android:textColor="#333333"
                 android:textSize="13sp" />
         </LinearLayout>
