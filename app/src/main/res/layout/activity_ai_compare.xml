@@ -43,6 +43,15 @@
             app:layout_constraintTop_toTopOf="parent" />
     </androidx.constraintlayout.widget.ConstraintLayout>
 
+    <View
+        android:id="@+id/topBarDivider"
+        android:layout_width="0dp"
+        android:layout_height="1dp"
+        android:background="#ECEFF2"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toBottomOf="@id/topBar" />
+
     <!-- 스크롤 본문 -->
     <androidx.core.widget.NestedScrollView
         android:id="@+id/scrollViewCompare"
@@ -52,11 +61,11 @@
         android:fillViewport="true"
         android:paddingHorizontal="16dp"
         android:paddingTop="14dp"
-        android:paddingBottom="24dp"
-        app:layout_constraintBottom_toTopOf="@id/bottomSaveBar"
+        android:paddingBottom="28dp"
+        app:layout_constraintBottom_toTopOf="@id/bottomDivider"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toBottomOf="@id/topBar">
+        app:layout_constraintTop_toBottomOf="@id/topBarDivider">
 
         <LinearLayout
             android:layout_width="match_parent"
@@ -69,6 +78,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginBottom="16dp"
+                android:lineSpacingExtra="2dp"
                 android:textColor="#6B7280"
                 android:textSize="13sp"
                 tools:text="선택하신 상도동 · 중등 수학 학원 2곳을 비교했어요" />
@@ -140,7 +150,8 @@
                             android:layout_height="wrap_content"
                             android:layout_marginTop="8dp"
                             android:ellipsize="end"
-                            android:maxLines="2"
+                            android:lineSpacingExtra="2dp"
+                            android:maxLines="3"
                             android:textColor="#111827"
                             android:textSize="15sp"
                             android:textStyle="bold"
@@ -150,7 +161,7 @@
                             android:id="@+id/tvLeftTagline"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:layout_marginTop="12dp"
+                            android:layout_marginTop="10dp"
                             android:ellipsize="end"
                             android:maxLines="1"
                             android:textColor="#16A34A"
@@ -211,7 +222,8 @@
                             android:layout_height="wrap_content"
                             android:layout_marginTop="8dp"
                             android:ellipsize="end"
-                            android:maxLines="2"
+                            android:lineSpacingExtra="2dp"
+                            android:maxLines="3"
                             android:textColor="#111827"
                             android:textSize="15sp"
                             android:textStyle="bold"
@@ -221,7 +233,7 @@
                             android:id="@+id/tvRightTagline"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:layout_marginTop="12dp"
+                            android:layout_marginTop="10dp"
                             android:ellipsize="end"
                             android:maxLines="1"
                             android:textColor="#16A34A"
@@ -274,6 +286,7 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="4dp"
+                        android:lineSpacingExtra="2dp"
                         android:textColor="#16A34A"
                         android:textSize="12sp"
                         tools:text="6만원 저렴해요" />
@@ -301,6 +314,7 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="4dp"
+                        android:lineSpacingExtra="2dp"
                         android:textColor="#6B7280"
                         android:textSize="12sp"
                         tools:text="수강료 기준" />
@@ -438,6 +452,7 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="4dp"
+                        android:lineSpacingExtra="2dp"
                         android:textColor="#16A34A"
                         android:textSize="12sp"
                         tools:text="420m 더 가까워요" />
@@ -465,6 +480,7 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="4dp"
+                        android:lineSpacingExtra="2dp"
                         android:textColor="#6B7280"
                         android:textSize="12sp"
                         tools:text="현재 위치 기준" />
@@ -502,6 +518,7 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="10dp"
+                        android:lineSpacingExtra="3dp"
                         android:textColor="#111827"
                         android:textSize="17sp"
                         android:textStyle="bold"
@@ -537,13 +554,23 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="14dp"
+                        android:lineSpacingExtra="2dp"
                         android:text="표의 정보를 바탕으로 요약했어요. 상담 시 확인해 주세요."
                         android:textColor="#6B7280"
-                        android:textSize="11.5sp" />
+                        android:textSize="12sp" />
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
         </LinearLayout>
     </androidx.core.widget.NestedScrollView>
+
+    <View
+        android:id="@+id/bottomDivider"
+        android:layout_width="0dp"
+        android:layout_height="1dp"
+        android:background="#ECEFF2"
+        app:layout_constraintBottom_toTopOf="@id/bottomSaveBar"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent" />
 
     <!-- 하단 저장 버튼 -->
     <LinearLayout
@@ -552,7 +579,7 @@
         android:layout_height="wrap_content"
         android:background="#FFFFFF"
         android:paddingHorizontal="16dp"
-        android:paddingTop="10dp"
+        android:paddingTop="12dp"
         android:paddingBottom="16dp"
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintEnd_toEndOf="parent"
@@ -561,7 +588,8 @@
         <com.google.android.material.button.MaterialButton
             android:id="@+id/btnSaveCompareResult"
             android:layout_width="match_parent"
-            android:layout_height="52dp"
+            android:layout_height="wrap_content"
+            android:minHeight="52dp"
             android:text="비교 결과 저장하기"
             android:textColor="#FFFFFF"
             android:textSize="15sp"
