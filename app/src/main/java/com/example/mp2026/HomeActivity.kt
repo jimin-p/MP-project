@@ -26,6 +26,8 @@ import android.view.ViewConfiguration
 import android.view.animation.DecelerateInterpolator
 import android.widget.Button
 import android.widget.EditText
+import android.widget.ImageView
+import com.google.android.material.bottomsheet.BottomSheetDialog
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
@@ -627,20 +629,58 @@ class HomeActivity : AuthenticatedActivity() {
             AcademySort.DISTANCE,
             AcademySort.TUITION
         )
-        AlertDialog.Builder(this).setTitle("정렬")
-            .setSingleChoiceItems(
-                arrayOf("이름순", "평점순", "후기순", "거리순", "수강료 낮은순"),
-                sorts.indexOf(viewModel.search.sort)
-            ) { dialog, index ->
-                if (sorts[index] == AcademySort.DISTANCE && viewModel.search.origin == null) {
-                    toast("홈의 위치 검색 버튼으로 기준 위치를 먼저 설정해 주세요.")
-                } else {
-                    viewModel.updateSearch(viewModel.search.copy(sort = sorts[index]))
+        val labels = listOf("이름순", "평점순", "후기순", "거리순", "수강료 낮은순")
+        val dialog = BottomSheetDialog(this)
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(24), dp(24), dp(24), dp(16))
+            addView(TextView(context).apply {
+                text = "정렬"
+                textSize = 17f
+                setTextColor(Color.parseColor("#1B1B1B"))
+                typeface = Typeface.DEFAULT_BOLD
+                setPadding(0, 0, 0, dp(8))
+            })
+        }
+
+        sorts.forEachIndexed { index, sort ->
+            val selected = viewModel.search.sort == sort
+            val row = LinearLayout(this).apply {
+                gravity = Gravity.CENTER_VERTICAL
+                minimumHeight = dp(50)
+                isClickable = true
+                isFocusable = true
+                setOnClickListener {
+                    dialog.dismiss()
+                    if (sort == AcademySort.DISTANCE && viewModel.search.origin == null) {
+                        locationPermission.launch(
+                            arrayOf(
+                                Manifest.permission.ACCESS_FINE_LOCATION,
+                                Manifest.permission.ACCESS_COARSE_LOCATION
+                            )
+                        )
+                    } else {
+                        viewModel.updateSearch(viewModel.search.copy(sort = sort))
+                    }
                 }
-                dialog.dismiss()
             }
-            .setNegativeButton("취소", null)
-            .show()
+            row.addView(TextView(this).apply {
+                text = labels[index]
+                textSize = 15f
+                setTextColor(Color.parseColor(if (selected) "#2E7D32" else "#333333"))
+            }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+            row.addView(ImageView(this).apply {
+                setImageResource(
+                    if (selected) R.drawable.ic_checkbox_checked
+                    else R.drawable.ic_checkbox_unchecked
+                )
+                contentDescription = if (selected) "선택됨" else "선택 안 됨"
+            }, LinearLayout.LayoutParams(dp(22), dp(22)))
+            content.addView(row)
+        }
+
+        dialog.setContentView(content)
+        dialog.show()
     }
 
     private fun requestLocation() {
@@ -658,6 +698,9 @@ class HomeActivity : AuthenticatedActivity() {
     override fun onResume() {
         super.onResume()
         map.onResume()
+        if (hasSession) {
+            (findViewById<RecyclerView>(R.id.rvHomeAcademies).adapter as? AcademyAdapter)?.refreshRatings()
+        }
     }
 
     override fun onPause() {

@@ -5,16 +5,16 @@
     android:fitsSystemWindows="true"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="#F8F9FA"
-    android:orientation="vertical"
-    android:padding="16dp">
+    android:background="#FFFFFF"
+    android:orientation="vertical">
 
-    <!-- 상단 뒤로가기 버튼 + 학원 개수 텍스트 -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
         android:layout_marginBottom="12dp"
         android:gravity="center_vertical"
+        android:paddingHorizontal="12dp"
         android:orientation="horizontal">
 
         <ImageButton
@@ -37,15 +37,16 @@
             android:layout_weight="1"
             android:text="우리 동네 학원 0"
             android:textColor="#1B1B1B"
-            android:textSize="20sp"
+            android:textSize="18sp"
             android:textStyle="bold" />
     </LinearLayout>
 
-    <!-- 카테고리 필터 버튼들 -->
     <HorizontalScrollView
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginBottom="12dp"
+        android:clipToPadding="false"
+        android:paddingHorizontal="20dp"
         android:scrollbars="none">
 
         <LinearLayout
@@ -62,10 +63,10 @@
                 android:insetBottom="0dp"
                 android:paddingHorizontal="16dp"
                 android:text="전체"
-                android:textColor="#FFFFFF"
+                android:textColor="#333333"
                 android:textSize="13sp"
                 android:textStyle="bold"
-                app:backgroundTint="#2E7D32" />
+                app:backgroundTint="#F1F3F2" />
 
             <Button
                 android:id="@+id/btnCatEdu"
@@ -76,9 +77,9 @@
                 android:insetBottom="0dp"
                 android:paddingHorizontal="16dp"
                 android:text="입시교육"
-                android:textColor="#FFFFFF"
+                android:textColor="#333333"
                 android:textSize="13sp"
-                app:backgroundTint="#2E7D32" />
+                app:backgroundTint="#F1F3F2" />
 
             <Button
                 android:id="@+id/btnCatLang"
@@ -89,9 +90,22 @@
                 android:insetBottom="0dp"
                 android:paddingHorizontal="16dp"
                 android:text="어학"
-                android:textColor="#FFFFFF"
+                android:textColor="#333333"
                 android:textSize="13sp"
-                app:backgroundTint="#2E7D32" />
+                app:backgroundTint="#F1F3F2" />
+
+            <Button
+                android:id="@+id/btnCatCert"
+                android:layout_width="wrap_content"
+                android:layout_height="38dp"
+                android:layout_marginEnd="8dp"
+                android:insetTop="0dp"
+                android:insetBottom="0dp"
+                android:paddingHorizontal="16dp"
+                android:text="자격증"
+                android:textColor="#333333"
+                android:textSize="13sp"
+                app:backgroundTint="#F1F3F2" />
 
             <Button
                 android:id="@+id/btnCatArt"
@@ -102,9 +116,9 @@
                 android:insetBottom="0dp"
                 android:paddingHorizontal="16dp"
                 android:text="예체능"
-                android:textColor="#FFFFFF"
+                android:textColor="#333333"
                 android:textSize="13sp"
-                app:backgroundTint="#2E7D32" />
+                app:backgroundTint="#F1F3F2" />
 
             <Button
                 android:id="@+id/btnCatOneday"
@@ -114,16 +128,17 @@
                 android:insetBottom="0dp"
                 android:paddingHorizontal="16dp"
                 android:text="원데이클래스"
-                android:textColor="#FFFFFF"
+                android:textColor="#333333"
                 android:textSize="13sp"
-                app:backgroundTint="#2E7D32" />
+                app:backgroundTint="#F1F3F2" />
 
         </LinearLayout>
     </HorizontalScrollView>
 
-    <!-- 학원 목록 RecyclerView -->
     <androidx.recyclerview.widget.RecyclerView
         android:id="@+id/rvAcademyList"
+        android:clipToPadding="false"
+        android:paddingHorizontal="20dp"
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1"
