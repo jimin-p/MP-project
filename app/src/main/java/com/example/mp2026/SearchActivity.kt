@@ -51,7 +51,6 @@ class SearchActivity : AuthenticatedActivity() {
     private lateinit var tvSearchEmpty: TextView
     private lateinit var resultAdapter: AcademyAdapter
 
-    private var allAcademies: List<Academy> = emptyList()
     private val recentQueries = mutableListOf<String>()
 
     private val recommendedKeywords = listOf(
@@ -80,7 +79,9 @@ class SearchActivity : AuthenticatedActivity() {
             finish()
         }
 
-        findViewById<Button>(R.id.btnApplySearch).setOnClickListener {
+        val btnApplySearch = findViewById<Button>(R.id.btnApplySearch)
+        btnApplySearch.stateListAnimator = null
+        btnApplySearch.setOnClickListener {
             applyKeywordAndReturn(etSearchKeyword.text.toString().trim())
         }
 
@@ -117,6 +118,9 @@ class SearchActivity : AuthenticatedActivity() {
             override fun afterTextChanged(s: Editable?) {
                 val query = s?.toString().orEmpty()
                 btnClearSearchInput.visibility = if (query.isNotEmpty()) View.VISIBLE else View.GONE
+                btnApplySearch.setTextColor(
+                    Color.parseColor(if (query.isNotBlank()) "#2E7D32" else "#9E9E9E")
+                )
                 updateSearchViewState(query.trim())
             }
         })
@@ -141,8 +145,7 @@ class SearchActivity : AuthenticatedActivity() {
         }
         updateSearchViewState(etSearchKeyword.text.toString().trim())
 
-        viewModel.state.observe(this) { state ->
-            allAcademies = state.items
+        viewModel.state.observe(this) {
             updateSearchViewState(etSearchKeyword.text.toString().trim())
         }
 
@@ -152,6 +155,11 @@ class SearchActivity : AuthenticatedActivity() {
     override fun onStart() {
         super.onStart()
         if (hasSession) viewModel.start()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (hasSession) resultAdapter.refreshRatings()
     }
 
     override fun onStop() {
@@ -169,13 +177,7 @@ class SearchActivity : AuthenticatedActivity() {
         layoutSearchSuggestions.visibility = View.GONE
         layoutSearchResults.visibility = View.VISIBLE
 
-        val lower = query.lowercase()
-        val matched = allAcademies.filter { academy ->
-            academy.name.lowercase().contains(lower) ||
-                    academy.category.lowercase().contains(lower) ||
-                    academy.address.lowercase().contains(lower) ||
-                    academy.curriculum.lowercase().contains(lower)
-        }
+        val matched = viewModel.searchAll(query)
 
         tvSearchResultCount.text = "검색 결과 ${matched.size}곳"
         resultAdapter.updateList(matched)

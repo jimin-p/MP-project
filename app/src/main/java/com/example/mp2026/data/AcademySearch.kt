@@ -45,8 +45,13 @@ data class AcademySearch(
 
         val scores = mutableMapOf<Academy, Int>()
 
+        val directWords = words.filter { word -> academies.any { score(it, word) == 100 } }.toSet()
+
         val filtered = academies.filter { academy ->
-            val score = words.sumOf { score(academy, it) }
+            val score = words.sumOf { word ->
+                val value = score(academy, word)
+                if (word in directWords && value < 100) 0 else value
+            }
             scores[academy] = score
 
             (words.isEmpty() || score > 0) &&
@@ -87,48 +92,32 @@ data class AcademySearch(
             topic.triggers.any { it.length == longest && word.contains(it) }
         }
 
-        return when {
-            topics.any { topic -> topic.related.any { found(it) } } -> 10
-            topics.any { it.category == academy.category } -> 1
-            else -> 0
-        }
+        return if (topics.any { topic -> topic.related.any { found(it) } }) 10 else 0
     }
 
     private class Topic(
-        val category: String?,
         val triggers: List<String>,
         val related: List<String>
     )
 
     companion object {
         private val TOPICS = listOf(
-            Topic("어학",
-                listOf("영어", "토익", "toeic", "토플", "toefl", "텝스", "오픽", "opic", "아이엘츠", "ielts", "english"),
+            Topic(listOf("영어", "토익", "toeic", "토플", "toefl", "텝스", "오픽", "opic", "아이엘츠", "ielts", "english"),
                 listOf("영어", "토익", "toeic", "토플", "toefl", "텝스", "오픽", "opic", "아이엘츠", "ielts", "english", "잉글리시")),
-            Topic("어학",
-                listOf("중국어", "hsk"), listOf("중국어", "hsk")),
-            Topic("어학",
-                listOf("일본어", "jlpt"), listOf("일본어", "jlpt")),
-            Topic("어학",
-                listOf("외국어", "어학", "회화"), listOf("회화", "영어", "중국어", "일본어")),
-            Topic("입시교육",
-                listOf("수능", "내신", "입시", "교육", "국어", "수학", "과학", "논술", "국영수", "초등", "중등", "고등"),
+            Topic(listOf("중국어", "hsk"), listOf("중국어", "hsk")),
+            Topic(listOf("일본어", "jlpt"), listOf("일본어", "jlpt")),
+            Topic(listOf("외국어", "어학", "회화"), listOf("회화", "영어", "중국어", "일본어")),
+            Topic(listOf("수능", "내신", "입시", "교육", "국어", "수학", "과학", "논술", "국영수", "초등", "중등", "고등"),
                 listOf("수능", "내신", "입시", "국영수", "수학", "논술")),
-            Topic("예체능",
-                listOf("음악", "악기", "피아노", "바이올린", "플루트", "클라리넷", "드럼", "보컬", "노래"),
+            Topic(listOf("음악", "악기", "피아노", "바이올린", "플루트", "클라리넷", "드럼", "보컬", "노래"),
                 listOf("음악", "악기", "피아노", "바이올린", "플루트", "클라리넷", "드럼", "보컬")),
-            Topic("예체능",
-                listOf("미술", "그림", "드로잉", "디자인"), listOf("미술", "드로잉", "디자인")),
-            Topic("예체능",
-                listOf("춤", "댄스", "무용", "발레"), listOf("댄스", "무용", "발레")),
-            Topic("예체능",
-                listOf("운동", "체육", "스포츠", "태권도", "수영", "펜싱", "체대"),
+            Topic(listOf("미술", "그림", "드로잉", "디자인"), listOf("미술", "드로잉", "디자인")),
+            Topic(listOf("춤", "댄스", "무용", "발레"), listOf("댄스", "무용", "발레")),
+            Topic(listOf("운동", "체육", "스포츠", "태권도", "수영", "펜싱", "체대"),
                 listOf("체육", "스포츠", "태권도", "수영", "펜싱", "체대")),
-            Topic("자격증",
-                listOf("자격증", "코딩", "컴퓨터", "프로그래밍", "컴활"),
+            Topic(listOf("자격증", "코딩", "컴퓨터", "프로그래밍", "컴활"),
                 listOf("코딩", "컴퓨터", "프로그래밍", "컴활")),
-            Topic("원데이클래스",
-                listOf("원데이", "체험", "취미", "공방", "베이킹", "요리", "공예"),
+            Topic(listOf("원데이", "체험", "취미", "공방", "베이킹", "요리", "공예"),
                 listOf("원데이", "취미", "공방", "베이킹", "요리", "공예"))
         )
 

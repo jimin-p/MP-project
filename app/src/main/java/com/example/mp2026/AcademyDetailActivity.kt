@@ -203,6 +203,9 @@ class AcademyDetailActivity : AuthenticatedActivity() {
                 val average = if (allRatings.isEmpty()) 0.0 else allRatings.average()
                 showRating(average, reviews.size)
                 renderReviews()
+                val hasMine = reviews.any { it.getString("userId") == auth.currentUser?.uid }
+                findViewById<Button>(R.id.btnWriteReview).text =
+                    if (hasMine) "내 후기 수정" else "후기 작성하기"
             }
     }
 

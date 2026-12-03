@@ -3,9 +3,13 @@ package com.example.mp2026
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.TextView
+import android.widget.Toast
 import androidx.recyclerview.widget.RecyclerView
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import java.util.Locale
 
@@ -15,6 +19,8 @@ class AcademyAdapter(
 ) : RecyclerView.Adapter<AcademyAdapter.AcademyViewHolder>() {
 
     private var reviewRatings: Map<String, List<Double>> = emptyMap()
+    private var favoriteIds: Set<String> = emptySet()
+    private val updatingIds = mutableSetOf<String>()
 
     class AcademyViewHolder(itemView: View) : RecyclerView.ViewHolder(itemView) {
         val ivAcademyImage: ImageView = itemView.findViewById(R.id.ivAcademyImage)
@@ -23,6 +29,7 @@ class AcademyAdapter(
         val tvSubjects: TextView = itemView.findViewById(R.id.tvSubjects)
         val tvRating: TextView = itemView.findViewById(R.id.tvRating)
         val tvPrice: TextView = itemView.findViewById(R.id.tvPrice)
+        val btnFavorite: ImageButton = itemView.findViewById(R.id.btnCardFavorite)
     }
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): AcademyViewHolder {
@@ -55,6 +62,13 @@ class AcademyAdapter(
             forceCategoryImage = true
         )
 
+        holder.btnFavorite.setImageResource(
+            if (academy.id in favoriteIds) R.drawable.ic_star_filled else R.drawable.ic_star_outline
+        )
+        holder.btnFavorite.setOnClickListener {
+            toggleFavorite(it, academy, average, ratings.size)
+        }
+
         holder.itemView.setOnClickListener {
             onItemClick(academy)
         }
@@ -67,7 +81,67 @@ class AcademyAdapter(
         notifyDataSetChanged()
     }
 
+    private fun favoritesCollection() =
+        FirebaseAuth.getInstance().currentUser?.uid?.let { uid ->
+            FirebaseFirestore.getInstance()
+                .collection("users").document(uid).collection("favorites")
+        }
+
+    private fun refreshFavorites() {
+        favoritesCollection()?.get()?.addOnSuccessListener { snapshot ->
+            favoriteIds = snapshot.documents.map { it.id }.toSet()
+            notifyDataSetChanged()
+        }
+    }
+
+    private fun toggleFavorite(view: View, academy: Academy, rating: Double, reviewCount: Int) {
+        val context = view.context
+        val collection = favoritesCollection()
+        if (collection == null || academy.id.isBlank()) {
+            Toast.makeText(context, "로그인 후 찜 기능을 사용할 수 있습니다.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        if (!updatingIds.add(academy.id)) return
+
+        val wasFavorite = academy.id in favoriteIds
+        val document = collection.document(academy.id)
+        val task = if (wasFavorite) {
+            document.delete()
+        } else {
+            document.set(
+                mapOf(
+                    "academyId" to academy.id,
+                    "name" to academy.name,
+                    "category" to academy.category,
+                    "address" to academy.address,
+                    "latitude" to academy.latitude,
+                    "longitude" to academy.longitude,
+                    "tuition" to academy.tuition,
+                    "rating" to rating,
+                    "curriculum" to academy.curriculum,
+                    "price" to academy.price,
+                    "image" to academy.image,
+                    "reviewCount" to reviewCount,
+                    "createdAt" to FieldValue.serverTimestamp()
+                )
+            )
+        }
+
+        favoriteIds = if (wasFavorite) favoriteIds - academy.id else favoriteIds + academy.id
+        notifyDataSetChanged()
+
+        task.addOnCompleteListener { result ->
+            updatingIds.remove(academy.id)
+            if (!result.isSuccessful) {
+                favoriteIds = if (wasFavorite) favoriteIds + academy.id else favoriteIds - academy.id
+                notifyDataSetChanged()
+                Toast.makeText(context, "찜 변경에 실패했습니다.", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
     fun refreshRatings() {
+        refreshFavorites()
         FirebaseFirestore.getInstance().collection("reviews").get()
             .addOnSuccessListener { snapshot ->
                 reviewRatings = snapshot.documents

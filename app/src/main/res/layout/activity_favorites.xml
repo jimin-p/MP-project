@@ -57,9 +57,9 @@
             android:focusable="true"
             android:paddingHorizontal="8dp"
             android:paddingVertical="4dp"
-            android:text="선택 삭제"
-            android:textColor="#C62828"
-            android:textSize="13sp"
+            android:text="삭제"
+            android:textColor="#9E9E9E"
+            android:textSize="14sp"
             android:textStyle="bold"
             app:layout_constraintBottom_toBottomOf="parent"
             app:layout_constraintEnd_toEndOf="parent"
@@ -74,21 +74,12 @@
         android:orientation="vertical"
         android:paddingHorizontal="16dp"
         android:paddingTop="14dp"
-        app:layout_constraintBottom_toTopOf="@id/bottomActionArea"
+        app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toBottomOf="@id/topBarFavorites">
 
-        <TextView
-            android:id="@+id/tvAiBannerGuide"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginBottom="12dp"
-            android:text="비교할 학원 2곳을 선택해 주세요."
-            android:textColor="#777777"
-            android:textSize="13sp" />
-
-        <!-- 전체 개수 & 선택 개수 / 선택 삭제 헤더 -->
+        <!-- 전체 개수 & 선택 개수 -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -111,6 +102,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="0개 선택됨"
+                android:visibility="gone"
                 android:textColor="#2E7D32"
                 android:textSize="14sp"
                 android:textStyle="bold" />
@@ -138,36 +130,6 @@
             android:textColor="#888888"
             android:textSize="14sp"
             android:visibility="gone" />
-    </LinearLayout>
-
-    <!-- 3. 하단 AI 비교하기 버튼 영역 -->
-    <LinearLayout
-        android:id="@+id/bottomActionArea"
-        android:layout_width="0dp"
-        android:layout_height="wrap_content"
-        android:background="#FFFFFF"
-        android:elevation="6dp"
-        android:orientation="vertical"
-        android:paddingHorizontal="16dp"
-        android:paddingTop="10dp"
-        android:paddingBottom="14dp"
-        app:layout_constraintBottom_toBottomOf="parent"
-        app:layout_constraintEnd_toEndOf="parent"
-        app:layout_constraintStart_toStartOf="parent">
-
-        <Button
-            android:id="@+id/btnAiCompare"
-            android:layout_width="match_parent"
-            android:layout_height="50dp"
-            android:enabled="false"
-            android:insetTop="0dp"
-            android:insetBottom="0dp"
-            android:text="비교하기 (0/2)"
-            android:textColor="#FFFFFF"
-            android:textSize="15sp"
-            android:textStyle="bold"
-            app:backgroundTint="#2E7D32"
-            app:cornerRadius="6dp" />
     </LinearLayout>
 
 </androidx.constraintlayout.widget.ConstraintLayout>

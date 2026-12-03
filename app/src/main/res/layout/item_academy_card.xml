@@ -8,14 +8,22 @@
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:gravity="center_vertical"
+        android:gravity="top"
         android:orientation="horizontal"
         android:paddingVertical="14dp">
+
+        <ImageView
+            android:id="@+id/ivAcademyImage"
+            android:layout_width="80dp"
+            android:layout_height="80dp"
+            android:layout_marginEnd="14dp"
+            android:contentDescription="학원 대표 이미지"
+            android:scaleType="centerCrop" />
 
         <LinearLayout
             android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:layout_marginEnd="12dp"
+            android:layout_marginEnd="4dp"
             android:layout_weight="1"
             android:orientation="vertical">
 
@@ -78,12 +86,18 @@
             </LinearLayout>
         </LinearLayout>
 
-        <ImageView
-            android:id="@+id/ivAcademyImage"
-            android:layout_width="80dp"
-            android:layout_height="80dp"
-            android:contentDescription="학원 대표 이미지"
-            android:scaleType="centerCrop" />
+        <ImageButton
+            android:id="@+id/btnCardFavorite"
+            android:layout_width="32dp"
+            android:layout_height="32dp"
+            android:layout_gravity="top"
+            android:layout_marginTop="-5dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="찜하기"
+            android:focusable="false"
+            android:padding="5dp"
+            android:scaleType="fitCenter"
+            android:src="@drawable/ic_star_outline" />
     </LinearLayout>
 
     <View

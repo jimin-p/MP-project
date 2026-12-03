@@ -69,6 +69,9 @@ class AcademyViewModel(application: Application) : AndroidViewModel(application)
         )
     }
 
+    fun searchAll(keyword: String): List<Academy> =
+        AcademySearch(keyword = keyword).applyTo(allAcademies, reviewRatings)
+
     fun retry() { stop(); start() }
 
     fun stop() {

@@ -50,6 +50,8 @@ class ReviewWriteActivity : AuthenticatedActivity() {
     private var receiptFileName: String = ""
     private var pendingCameraUri: Uri? = null
     private var isSubmitting: Boolean = false
+    private var isChecking: Boolean = true
+    private var existingReviewId: String? = null
 
     private val pickReceiptLauncher =
         registerForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
@@ -137,7 +139,7 @@ class ReviewWriteActivity : AuthenticatedActivity() {
         })
 
         btnSubmitReview.setOnClickListener {
-            if (isSubmitting) return@setOnClickListener
+            if (isSubmitting || isChecking) return@setOnClickListener
 
             val currentUser = auth.currentUser
             val uid = currentUser?.uid
@@ -146,7 +148,7 @@ class ReviewWriteActivity : AuthenticatedActivity() {
                 return@setOnClickListener
             }
 
-            if (receiptUri == null) {
+            if (existingReviewId == null && receiptUri == null) {
                 Toast.makeText(this, "결제 영수증을 먼저 인증해 주세요.", Toast.LENGTH_SHORT).show()
                 return@setOnClickListener
             }
@@ -168,6 +170,12 @@ class ReviewWriteActivity : AuthenticatedActivity() {
 
             isSubmitting = true
             updateSubmitButtonState()
+
+            val reviewId = existingReviewId
+            if (reviewId != null) {
+                updateReview(reviewId, content)
+                return@setOnClickListener
+            }
 
             val reviewData = hashMapOf(
                 "userId" to uid,
@@ -199,6 +207,54 @@ class ReviewWriteActivity : AuthenticatedActivity() {
         updateStarUi()
         updateReceiptUi()
         updateSubmitButtonState()
+        loadMyReview(academyId)
+    }
+
+    private fun loadMyReview(academyId: String) {
+        val uid = auth.currentUser?.uid
+        if (uid == null || academyId.isBlank()) {
+            isChecking = false
+            updateSubmitButtonState()
+            return
+        }
+
+        db.collection("reviews")
+            .whereEqualTo("userId", uid)
+            .get()
+            .addOnSuccessListener(this) { snapshot ->
+                val mine = snapshot.documents
+                    .filter { it.getString("academyId") == academyId }
+                    .maxByOrNull { it.getTimestamp("createdAt")?.seconds ?: 0L }
+                isChecking = false
+                if (mine != null) {
+                    existingReviewId = mine.id
+                    selectedRating = (mine.get("rating") as? Number)?.toInt() ?: 0
+                    updateStarUi()
+                    updateReceiptUi()
+                    etReviewContent.setText(mine.getString("content").orEmpty())
+                    etReviewContent.setSelection(etReviewContent.text.length)
+                }
+                updateSubmitButtonState()
+            }
+            .addOnFailureListener(this) {
+                Toast.makeText(this, "후기 정보를 불러오지 못했습니다.", Toast.LENGTH_SHORT).show()
+                finish()
+            }
+    }
+
+    private fun updateReview(reviewId: String, content: String) {
+        db.collection("reviews").document(reviewId)
+            .update(mapOf("rating" to selectedRating.toDouble(), "content" to content))
+            .addOnSuccessListener {
+                Toast.makeText(this, "후기가 수정되었습니다.", Toast.LENGTH_SHORT).show()
+                finish()
+            }
+            .addOnFailureListener { e ->
+                isSubmitting = false
+                updateSubmitButtonState()
+                val msg = e.localizedMessage ?: "알 수 없는 오류"
+                Toast.makeText(this, "후기 수정 실패: $msg", Toast.LENGTH_LONG).show()
+            }
     }
 
     private fun setReceipt(uri: Uri, fileName: String) {
@@ -217,6 +273,20 @@ class ReviewWriteActivity : AuthenticatedActivity() {
     }
 
     private fun updateReceiptUi() {
+        if (existingReviewId != null) {
+            tvReceiptStatusBadge.text = "인증 완료"
+            tvReceiptStatusBadge.setBackgroundColor(Color.parseColor("#E8F5E9"))
+            tvReceiptStatusBadge.setTextColor(Color.parseColor("#2E7D32"))
+            layoutReceiptPreview.visibility = View.GONE
+            findViewById<View>(R.id.btnUploadReceiptFile).visibility = View.GONE
+            findViewById<View>(R.id.btnTakeReceiptPhoto).visibility = View.GONE
+            tvReceiptFileName.visibility = View.GONE
+            tvReviewLockGuide.text = "이미 작성한 후기를 수정하고 있어요."
+            tvReviewLockGuide.setTextColor(Color.parseColor("#2E7D32"))
+            etReviewContent.isEnabled = true
+            return
+        }
+
         val currentUri = receiptUri
         if (currentUri != null) {
             tvReceiptStatusBadge.text = "인증 완료"
@@ -263,10 +333,11 @@ class ReviewWriteActivity : AuthenticatedActivity() {
     }
 
     private fun updateSubmitButtonState() {
-        val hasReceipt = receiptUri != null
+        val isEdit = existingReviewId != null
+        val hasReceipt = isEdit || receiptUri != null
         val hasRating = selectedRating in 1..5
         val hasContent = etReviewContent.text.toString().trim().isNotEmpty()
-        val canSubmit = !isSubmitting && hasReceipt && hasRating && hasContent
+        val canSubmit = !isChecking && !isSubmitting && hasReceipt && hasRating && hasContent
 
         btnSubmitReview.isEnabled = canSubmit
         when {
@@ -275,11 +346,11 @@ class ReviewWriteActivity : AuthenticatedActivity() {
                 btnSubmitReview.backgroundTintList = ColorStateList.valueOf(Color.parseColor("#9E9E9E"))
             }
             canSubmit -> {
-                btnSubmitReview.text = "후기 등록하기"
+                btnSubmitReview.text = if (isEdit) "후기 수정하기" else "후기 등록하기"
                 btnSubmitReview.backgroundTintList = ColorStateList.valueOf(Color.parseColor("#2E7D32"))
             }
             else -> {
-                btnSubmitReview.text = "후기 등록하기"
+                btnSubmitReview.text = if (isEdit) "후기 수정하기" else "후기 등록하기"
                 btnSubmitReview.backgroundTintList = ColorStateList.valueOf(Color.parseColor("#9E9E9E"))
             }
         }

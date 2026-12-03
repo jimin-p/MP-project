@@ -3,16 +3,22 @@ package com.example.mp2026
 import android.content.Intent
 import android.content.res.ColorStateList
 import android.graphics.Color
+import android.graphics.drawable.ColorDrawable
+import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
+import android.view.Gravity
 import android.view.View
 import android.widget.Button
+import android.widget.FrameLayout
 import android.widget.ImageButton
+import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.widget.SwitchCompat
 import com.example.mp2026.data.AuthRepository
 import com.example.mp2026.ui.AuthenticatedActivity
+import com.google.android.material.button.MaterialButton
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.ListenerRegistration
@@ -26,6 +32,7 @@ class MyPageActivity : AuthenticatedActivity() {
     private var savedComparesListener: ListenerRegistration? = null
     private var reviewsListener: ListenerRegistration? = null
 
+    private var noticeView: View? = null
     private lateinit var tvFavoriteCount: TextView
     private lateinit var tvEnrollmentSummary: TextView
     private lateinit var tvReviewCount: TextView
@@ -96,6 +103,42 @@ class MyPageActivity : AuthenticatedActivity() {
         }
     }
 
+    private fun showCenterNotice(message: String) {
+        val root = findViewById<FrameLayout>(android.R.id.content)
+        noticeView?.let { root.removeView(it) }
+        fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
+
+        val notice = TextView(this).apply {
+            text = message
+            textSize = 13f
+            setTextColor(Color.WHITE)
+            gravity = Gravity.CENTER
+            setPadding(dp(16), dp(10), dp(16), dp(10))
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor("#E61F4D2B"))
+                cornerRadius = dp(20).toFloat()
+            }
+        }
+        val params = FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.WRAP_CONTENT,
+            FrameLayout.LayoutParams.WRAP_CONTENT,
+            Gravity.CENTER
+        ).apply {
+            marginStart = dp(32)
+            marginEnd = dp(32)
+        }
+
+        noticeView = notice
+        notice.alpha = 0f
+        root.addView(notice, params)
+        notice.animate().alpha(1f).setDuration(180).start()
+        notice.postDelayed({
+            notice.animate().alpha(0f).setDuration(250)
+                .withEndAction { root.removeView(notice) }
+                .start()
+        }, 1200)
+    }
+
     private fun setupAlarmSwitch(viewId: Int, key: String, label: String) {
         val switch = findViewById<SwitchCompat>(viewId)
         val uid = firebaseAuth.currentUser?.uid.orEmpty()
@@ -110,7 +153,7 @@ class MyPageActivity : AuthenticatedActivity() {
         switch.setOnCheckedChangeListener { _, isChecked ->
             AcademyAlertChecker.setEnabled(this, key, uid, isChecked)
             val state = if (isChecked) "켰어요" else "껐어요"
-            Toast.makeText(this, "${label}을 $state.", Toast.LENGTH_SHORT).show()
+            showCenterNotice("${label}을 $state.")
         }
     }
 
@@ -153,15 +196,54 @@ class MyPageActivity : AuthenticatedActivity() {
     }
 
     private fun showWithdrawConfirmDialog() {
-        AlertDialog.Builder(this)
-            .setMessage("정말 배움을 찾는 클래스팟을 탈퇴하시나요?")
-            .setPositiveButton("예") { _, _ ->
-                performWithdraw()
+        val dialog = AlertDialog.Builder(this).create()
+        fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
+
+        fun button(label: String, background: String, textColor: String, action: () -> Unit) =
+            MaterialButton(this).apply {
+                text = label
+                textSize = 15f
+                setTextColor(Color.parseColor(textColor))
+                backgroundTintList = ColorStateList.valueOf(Color.parseColor(background))
+                cornerRadius = dp(8)
+                setOnClickListener {
+                    dialog.dismiss()
+                    action()
+                }
             }
-            .setNegativeButton("아니요") { dialog, _ ->
-                dialog.dismiss()
+
+        val title = TextView(this).apply {
+            text = "정말 배움을 찾는 클래스팟을\n탈퇴하시나요?"
+            textSize = 17f
+            setTextColor(Color.parseColor("#1B1B1B"))
+            gravity = Gravity.CENTER
+        }
+
+        val buttons = LinearLayout(this).apply {
+            addView(
+                button("아니요", "#F1F3F2", "#333333") {},
+                LinearLayout.LayoutParams(0, dp(52), 1f).apply { marginEnd = dp(8) }
+            )
+            addView(
+                button("예", "#2E7D32", "#FFFFFF") { performWithdraw() },
+                LinearLayout.LayoutParams(0, dp(52), 1f)
+            )
+        }
+
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(28), dp(20), dp(20))
+            background = GradientDrawable().apply {
+                setColor(Color.WHITE)
+                cornerRadius = dp(16).toFloat()
             }
-            .show()
+            addView(title)
+            addView(buttons, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(24) })
+        }
+
+        dialog.setView(content)
+        dialog.window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+        dialog.show()
     }
 
     private fun performWithdraw() {

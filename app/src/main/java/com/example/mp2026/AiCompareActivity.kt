@@ -7,8 +7,13 @@ import android.content.pm.PackageManager
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.StateListDrawable
 import android.location.Location
 import android.os.Bundle
+import android.text.SpannableString
+import android.text.Spanned
+import android.text.style.ForegroundColorSpan
+import android.text.style.RelativeSizeSpan
 import android.view.Gravity
 import android.view.View
 import android.widget.CheckBox
@@ -19,11 +24,13 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
+import androidx.core.widget.NestedScrollView
 import com.example.mp2026.data.AcademyMapper
 import com.example.mp2026.data.Coordinates
 import com.example.mp2026.data.CurrentLocation
 import com.example.mp2026.ui.AuthenticatedActivity
 import com.google.android.gms.tasks.Tasks
+import com.google.android.material.bottomsheet.BottomSheetBehavior
 import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.google.android.material.button.MaterialButton
 import com.google.firebase.auth.FirebaseAuth
@@ -92,22 +99,8 @@ class AiCompareActivity : AuthenticatedActivity() {
         layoutQuestions = findViewById(R.id.layoutQuestions)
         scrollQuestions = findViewById(R.id.scrollQuestions)
 
+        findViewById<View>(R.id.btnBackAiCompare).setOnClickListener { finish() }
         findViewById<View>(R.id.btnPickAcademies).setOnClickListener { pickAcademies() }
-        findViewById<View>(R.id.navHome).setOnClickListener {
-            startActivity(
-                Intent(this, HomeActivity::class.java)
-                    .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-            )
-            finish()
-        }
-        findViewById<View>(R.id.navFavorites).setOnClickListener {
-            startActivity(Intent(this, FavoritesActivity::class.java))
-            finish()
-        }
-        findViewById<View>(R.id.navMyPage).setOnClickListener {
-            startActivity(Intent(this, MyPageActivity::class.java))
-            finish()
-        }
 
         createQuestions()
 
@@ -185,6 +178,7 @@ class AiCompareActivity : AuthenticatedActivity() {
 
     private fun clearChat() {
         layoutChat.removeAllViews()
+        layoutChat.gravity = Gravity.NO_GRAVITY
         saveButton = null
         savedDocId = null
         savedTable = null
@@ -195,9 +189,10 @@ class AiCompareActivity : AuthenticatedActivity() {
 
     private fun showEmpty(message: String) {
         clearChat()
+        scrollChat.isFillViewport = true
+        layoutChat.gravity = Gravity.CENTER_VERTICAL
         val guide = label(message, 13f, "#888888").apply {
             gravity = Gravity.CENTER
-            setPadding(0, dp(120), 0, 0)
         }
         addToChat(guide, LinearLayout.LayoutParams(-1, -2))
     }
@@ -272,12 +267,60 @@ class AiCompareActivity : AuthenticatedActivity() {
         }
 
         val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        favorites.forEach { doc ->
+        val order = listOf("입시교육", "어학", "자격증", "예체능", "원데이클래스")
+        val groups = favorites
+            .groupBy { it.getString("category").orEmpty().ifBlank { "기타" } }
+            .toList()
+            .sortedBy { (category, _) ->
+                order.indexOf(category).let { if (it < 0) order.size else it }
+            }
+        val grouped = groups.flatMap { (_, docs) ->
+            docs.sortedBy { it.getString("name").orEmpty() }
+        }
+        var currentCategory = ""
+
+        grouped.forEach { doc ->
+            val category = doc.getString("category").orEmpty().ifBlank { "기타" }
+            if (category != currentCategory) {
+                currentCategory = category
+                val count = grouped.count {
+                    it.getString("category").orEmpty().ifBlank { "기타" } == category
+                }
+                list.addView(label("$category $count", 13f, "#2E7D32").apply {
+                    typeface = Typeface.DEFAULT_BOLD
+                    setPadding(0, dp(14), 0, dp(4))
+                })
+            }
+
+            val name = doc.getString("name").orEmpty()
+            val detail = doc.getString("address").orEmpty()
+            val title = SpannableString(if (detail.isBlank()) name else "$name\n$detail")
+            if (detail.isNotBlank()) {
+                val start = name.length + 1
+                title.setSpan(RelativeSizeSpan(0.8f), start, title.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                title.setSpan(
+                    ForegroundColorSpan(Color.parseColor("#888888")),
+                    start, title.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+                )
+            }
+
             val box = CheckBox(this).apply {
-                text = doc.getString("name").orEmpty()
+                text = title
+                buttonTintList = null
+                buttonDrawable = StateListDrawable().apply {
+                    addState(
+                        intArrayOf(android.R.attr.state_checked),
+                        ContextCompat.getDrawable(context, R.drawable.ic_checkbox_checked)
+                    )
+                    addState(
+                        intArrayOf(),
+                        ContextCompat.getDrawable(context, R.drawable.ic_checkbox_unchecked)
+                    )
+                }
+                setPadding(dp(10), 0, 0, 0)
                 textSize = 15f
                 isChecked = doc.id in selected
-                minHeight = dp(48)
+                minHeight = dp(56)
                 setOnCheckedChangeListener { button, checked ->
                     if (checked && selected.size >= 4) {
                         button.isChecked = false
@@ -304,12 +347,14 @@ class AiCompareActivity : AuthenticatedActivity() {
                 typeface = Typeface.DEFAULT_BOLD
             })
             addView(
-                ScrollView(context).apply { addView(list) },
-                LinearLayout.LayoutParams(-1, if (favorites.size > 6) dp(300) else -2)
+                NestedScrollView(context).apply { addView(list) },
+                LinearLayout.LayoutParams(-1, if (favorites.size > 4) dp(360) else -2)
             )
             addView(done, LinearLayout.LayoutParams(-1, dp(52)).apply { topMargin = dp(12) })
         }
         dialog.setContentView(content)
+        dialog.behavior.state = BottomSheetBehavior.STATE_EXPANDED
+        dialog.behavior.skipCollapsed = true
         dialog.show()
     }
 

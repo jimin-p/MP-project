@@ -39,7 +39,13 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.example.mp2026.data.*
 import com.example.mp2026.ui.AuthenticatedActivity
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.ListenerRegistration
 import org.osmdroid.config.Configuration
+import org.osmdroid.events.MapListener
+import org.osmdroid.events.ScrollEvent
+import org.osmdroid.events.ZoomEvent
 import org.osmdroid.tileprovider.tilesource.TileSourceFactory
 import org.osmdroid.util.GeoPoint
 import org.osmdroid.views.MapView
@@ -57,7 +63,11 @@ class HomeActivity : AuthenticatedActivity() {
     private var handleOnly = false
     private var isFilterDialogOpen = false
     private var collapseResults: () -> Unit = {}
+    private var showHalfResults: () -> Unit = {}
     private var focusMarker: Marker? = null
+    private var labelsShown = false
+    private var favoriteIds: Set<String> = emptySet()
+    private var favoriteListener: ListenerRegistration? = null
     private val categories = mapOf(
         R.id.btnHomeAll to "전체",
         R.id.btnHomeEdu to "입시교육",
@@ -75,12 +85,10 @@ class HomeActivity : AuthenticatedActivity() {
             val data = result.data ?: return@registerForActivityResult
             val keyword = data.getStringExtra(SearchActivity.EXTRA_RESULT_KEYWORD).orEmpty()
             val category = data.getStringExtra(SearchActivity.EXTRA_RESULT_CATEGORY)
-            val nextSearch = if (category != null) {
-                viewModel.search.copy(keyword = keyword, category = category)
-            } else {
-                viewModel.search.copy(keyword = keyword)
-            }
-            viewModel.updateSearch(nextSearch)
+            val nextCategory = category
+                ?: if (keyword.isNotBlank()) "전체" else viewModel.search.category
+            viewModel.updateSearch(viewModel.search.copy(keyword = keyword, category = nextCategory))
+            showHalfResults()
         }
     }
 
@@ -118,6 +126,16 @@ class HomeActivity : AuthenticatedActivity() {
         map.overlayManager.tilesOverlay.setColorFilter(ColorMatrixColorFilter(tileColors))
         map.zoomController.setVisibility(CustomZoomButtonsController.Visibility.NEVER)
         map.setMultiTouchControls(true)
+        map.addMapListener(object : MapListener {
+            override fun onScroll(event: ScrollEvent?): Boolean = false
+
+            override fun onZoom(event: ZoomEvent?): Boolean {
+                map.post {
+                    if ((map.zoomLevelDouble >= LABEL_ZOOM) != labelsShown) drawMarkers()
+                }
+                return false
+            }
+        })
         val origin = viewModel.search.origin
         centerOnResults = savedInstanceState == null && origin == null
         map.controller.setZoom(savedInstanceState?.getDouble("mapZoom") ?: 14.0)
@@ -153,6 +171,7 @@ class HomeActivity : AuthenticatedActivity() {
         categories.forEach { (id, category) ->
             findViewById<Button>(id).setOnClickListener {
                 viewModel.updateSearch(viewModel.search.copy(category = category))
+                showHalfResults()
             }
         }
         findViewById<Button>(R.id.btnShowList).setOnClickListener {
@@ -204,13 +223,94 @@ class HomeActivity : AuthenticatedActivity() {
 
     override fun onStart() {
         super.onStart()
-        if (hasSession) viewModel.start()
+        if (hasSession) {
+            viewModel.start()
+            observeFavorites()
+        }
     }
 
     override fun onStop() {
         location.cancel()
         viewModel.stop()
+        favoriteListener?.remove()
+        favoriteListener = null
         super.onStop()
+    }
+
+    private fun observeFavorites() {
+        val uid = FirebaseAuth.getInstance().currentUser?.uid ?: return
+        favoriteListener?.remove()
+        favoriteListener = FirebaseFirestore.getInstance()
+            .collection("users").document(uid).collection("favorites")
+            .addSnapshotListener { snapshot, error ->
+                if (error != null || snapshot == null) return@addSnapshotListener
+                val ids = snapshot.documents.map { it.id }.toSet()
+                if (ids != favoriteIds) {
+                    favoriteIds = ids
+                    drawMarkers()
+                }
+            }
+    }
+
+    private fun drawMarkers() {
+        map.overlays.removeAll(map.overlays.filterIsInstance<Marker>().toSet())
+        val normalIcon = getDrawable(R.drawable.ic_academy_pin)
+        val favoriteIcon = favoritePin()
+        labelsShown = map.zoomLevelDouble >= LABEL_ZOOM
+
+        mappedItems.sortedBy { it.id in favoriteIds }.forEach { academy ->
+            val pin = if (academy.id in favoriteIds) favoriteIcon else normalIcon
+            val labeled = if (labelsShown && pin != null) labeledPin(pin, academy.name) else null
+            val marker = Marker(map).apply {
+                icon = labeled ?: pin
+                position = GeoPoint(academy.latitude, academy.longitude)
+                val anchorY = if (labeled != null && pin != null) {
+                    pin.intrinsicHeight.toFloat() / labeled.bitmap.height
+                } else {
+                    Marker.ANCHOR_BOTTOM
+                }
+                setAnchor(Marker.ANCHOR_CENTER, anchorY)
+                title = academy.name
+                setOnMarkerClickListener { _, _ ->
+                    AcademyDetailActivity.start(this@HomeActivity, academy)
+                    true
+                }
+            }
+            map.overlays.add(marker)
+        }
+        focusMarker?.let { map.overlays.add(it) }
+        map.invalidate()
+    }
+
+    private fun favoritePin(): Drawable? {
+        val pin = getDrawable(R.drawable.ic_academy_pin)?.mutate() ?: return null
+        val width = pin.intrinsicWidth
+        val height = pin.intrinsicHeight
+        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        pin.setBounds(0, 0, width, height)
+        pin.draw(Canvas(bitmap))
+
+        val pixels = IntArray(width * height)
+        bitmap.getPixels(pixels, 0, width, 0, 0, width, height)
+        val yellow = Color.parseColor("#FFC107")
+        for (i in pixels.indices) {
+            val pixel = pixels[i]
+            val red = Color.red(pixel)
+            val green = Color.green(pixel)
+            val blue = Color.blue(pixel)
+            val white = ((minOf(red, green, blue) - 80) / 175f).coerceIn(0f, 1f)
+            if (white == 0f) continue
+            fun mix(channel: Int, target: Int) =
+                (channel + white * (target - 255)).toInt().coerceIn(0, 255)
+            pixels[i] = Color.argb(
+                Color.alpha(pixel),
+                mix(red, Color.red(yellow)),
+                mix(green, Color.green(yellow)),
+                mix(blue, Color.blue(yellow))
+            )
+        }
+        bitmap.setPixels(pixels, 0, width, 0, 0, width, height)
+        return BitmapDrawable(resources, bitmap)
     }
 
     private fun bindResultHandle(initiallyExpanded: Boolean) {
@@ -260,9 +360,18 @@ class HomeActivity : AuthenticatedActivity() {
             handleOnly = true
             settle(false)
         }
-        handle.setOnClickListener {
+        showHalfResults = {
+            sheet.visibility = View.VISIBLE
             handleOnly = false
-            settle(!resultsExpanded)
+            settle(false)
+        }
+        handle.setOnClickListener {
+            if (handleOnly) {
+                handleOnly = false
+                settle(false)
+            } else {
+                settle(!resultsExpanded)
+            }
         }
         var startY = 0f
         var startHeight = 0
@@ -283,14 +392,21 @@ class HomeActivity : AuthenticatedActivity() {
                     if (dragging) resize((startHeight + travel).toInt().coerceIn(minOf(handleHeight, limit), limit))
                 }
                 MotionEvent.ACTION_UP -> {
-                    if (event.rawY - startY > slop * 2) {
-                        handleOnly = true
-                        settle(false)
-                    } else if (handleOnly && startY - event.rawY > slop) {
-                        handleOnly = false
-                        settle(true)
-                    } else if (dragging) {
-                        settle(sheet.layoutParams.height >= (minOf(preferredHeight, limit) + limit) / 2)
+                    if (dragging) {
+                        val height = sheet.layoutParams.height
+                        val low = minOf(handleHeight, limit)
+                        val half = minOf(preferredHeight, limit)
+                        val moved = height - startHeight
+                        val target = when {
+                            height > half && moved > slop * 2 -> limit
+                            height < half && moved < -slop * 2 -> low
+                            height > low && height < half && moved > slop * 2 -> half
+                            height > half && moved < -slop * 2 -> half
+                            else -> listOf(low, half, limit)
+                                .minByOrNull { kotlin.math.abs(it - height) } ?: half
+                        }
+                        handleOnly = target == low && low < half
+                        settle(target == limit && limit > half)
                     } else view.performClick()
                 }
                 MotionEvent.ACTION_CANCEL -> settle(resultsExpanded)
@@ -325,7 +441,8 @@ class HomeActivity : AuthenticatedActivity() {
         centerOnResults = false
 
         focusMarker?.let { map.overlays.remove(it) }
-        val pin = getDrawable(R.drawable.ic_academy_pin) ?: return
+        val isFavorite = mappedItems.any { it.name == name && it.id in favoriteIds }
+        val pin = (if (isFavorite) favoritePin() else getDrawable(R.drawable.ic_academy_pin)) ?: return
         val labeled = labeledPin(pin, name)
         val marker = Marker(map).apply {
             icon = labeled
@@ -380,21 +497,7 @@ class HomeActivity : AuthenticatedActivity() {
     private fun render(state: AcademyUiState) {
         if (mappedItems != state.items) {
             mappedItems = state.items
-            map.overlays.clear()
-            for (academy in mappedItems) {
-                val marker = Marker(map).apply {
-                    icon = getDrawable(R.drawable.ic_academy_pin)
-                    position = GeoPoint(academy.latitude, academy.longitude)
-                    setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_BOTTOM)
-                    title = academy.name
-                    setOnMarkerClickListener { _, _ ->
-                        AcademyDetailActivity.start(this@HomeActivity, academy)
-                        true
-                    }
-                }
-                map.overlays.add(marker)
-            }
-            focusMarker?.let { map.overlays.add(it) }
+            drawMarkers()
             if (centerOnResults && mappedItems.isNotEmpty()) {
                 val first = mappedItems.first()
                 map.controller.setCenter(GeoPoint(first.latitude, first.longitude))
@@ -711,6 +814,7 @@ class HomeActivity : AuthenticatedActivity() {
     private fun toast(message: String) = Toast.makeText(this, message, Toast.LENGTH_LONG).show()
 
     companion object {
+        private const val LABEL_ZOOM = 15.5
         private const val EXTRA_FOCUS_LAT = "extra_focus_lat"
         private const val EXTRA_FOCUS_LON = "extra_focus_lon"
         private const val EXTRA_FOCUS_NAME = "extra_focus_name"

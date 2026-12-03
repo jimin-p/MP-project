@@ -1,9 +1,14 @@
 package com.example.mp2026
 
+import android.content.res.ColorStateList
+import android.graphics.Color
 import android.os.Bundle
+import android.text.Editable
+import android.text.TextWatcher
 import android.util.Patterns
 import com.google.android.gms.tasks.Tasks
 import com.google.firebase.auth.EmailAuthProvider
+import com.google.firebase.auth.FirebaseAuthInvalidCredentialsException
 import com.example.mp2026.data.BackendErrors
 import android.widget.Button
 import android.widget.EditText
@@ -15,6 +20,8 @@ import com.example.mp2026.ui.AuthenticatedActivity
 
 class ProfileSettingActivity : AuthenticatedActivity() {
     private val auth = AuthRepository()
+    private var passwordVerified = false
+    private var isSaving = false
 
     override fun onStart() {
         super.onStart()
@@ -40,7 +47,94 @@ class ProfileSettingActivity : AuthenticatedActivity() {
         val etConfirmPassword = findViewById<EditText>(R.id.etConfirmPassword)
         val etNewEmail = findViewById<EditText>(R.id.etNewEmail)
 
-        findViewById<Button>(R.id.btnSaveProfile).setOnClickListener {
+        val btnSave = findViewById<Button>(R.id.btnSaveProfile)
+        val btnCheck = findViewById<TextView>(R.id.btnCheckPassword)
+        val status = findViewById<TextView>(R.id.tvPasswordStatus)
+
+        fun updateSaveButton() {
+            val newEmail = etNewEmail.text.toString().trim()
+            val changed = etNewUserId.text.toString().trim().isNotEmpty() ||
+                    (passwordVerified && etNewPassword.text.isNotEmpty()) ||
+                    (newEmail.isNotEmpty() &&
+                            !newEmail.equals(auth.currentUser?.email, ignoreCase = true))
+            btnSave.isEnabled = changed && !isSaving
+            btnSave.backgroundTintList = ColorStateList.valueOf(
+                Color.parseColor(if (btnSave.isEnabled) "#2E7D32" else "#BDBDBD")
+            )
+        }
+
+        fun setVerified(verified: Boolean) {
+            passwordVerified = verified
+            listOf(etNewPassword, etConfirmPassword).forEach {
+                it.isEnabled = verified
+                it.alpha = if (verified) 1f else 0.5f
+                if (!verified) it.text.clear()
+            }
+            updateSaveButton()
+        }
+
+        fun showStatus(message: String, color: String) {
+            status.text = message
+            status.setTextColor(Color.parseColor(color))
+        }
+
+        fun watch(field: EditText, onChange: () -> Unit) {
+            field.addTextChangedListener(object : TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
+                override fun afterTextChanged(s: Editable?) = onChange()
+            })
+        }
+
+        watch(etNewUserId) { updateSaveButton() }
+        watch(etNewEmail) { updateSaveButton() }
+        watch(etNewPassword) { updateSaveButton() }
+        watch(etCurrentPassword) {
+            btnCheck.setTextColor(
+                Color.parseColor(if (etCurrentPassword.text.isNotEmpty()) "#2E7D32" else "#9E9E9E")
+            )
+            if (passwordVerified && !isSaving) {
+                setVerified(false)
+                showStatus("비밀번호를 다시 확인해 주세요.", "#777777")
+            }
+        }
+        setVerified(false)
+
+        btnCheck.setOnClickListener {
+            val user = auth.currentUser ?: return@setOnClickListener
+            val email = user.email ?: return@setOnClickListener
+            val password = etCurrentPassword.text.toString()
+            if (password.isEmpty()) {
+                showStatus("현재 비밀번호를 입력해 주세요.", "#C62828")
+                return@setOnClickListener
+            }
+            btnCheck.isEnabled = false
+            showStatus("확인 중…", "#777777")
+            user.reauthenticate(EmailAuthProvider.getCredential(email, password))
+                .addOnCompleteListener(this) { result ->
+                    btnCheck.isEnabled = true
+                    if (password != etCurrentPassword.text.toString()) {
+                        showStatus("비밀번호를 다시 확인해 주세요.", "#777777")
+                    } else if (result.isSuccessful) {
+                        setVerified(true)
+                        showStatus("확인됐어요. 새 비밀번호를 입력해 주세요.", "#2E7D32")
+                        etNewPassword.requestFocus()
+                    } else {
+                        setVerified(false)
+                        val error = result.exception
+                        showStatus(
+                            if (error is FirebaseAuthInvalidCredentialsException) {
+                                "현재 비밀번호가 일치하지 않아요."
+                            } else {
+                                BackendErrors.message(error ?: IllegalStateException())
+                            },
+                            "#C62828"
+                        )
+                    }
+                }
+        }
+
+        btnSave.setOnClickListener {
             val newId = etNewUserId.text.toString().trim()
             val currentPw = etCurrentPassword.text.toString()
             val newPw = etNewPassword.text.toString()
@@ -53,8 +147,8 @@ class ProfileSettingActivity : AuthenticatedActivity() {
                 etNewEmail.error = "올바른 이메일을 입력해 주세요."
                 return@setOnClickListener
             }
-            if ((changeEmail || newPw.isNotEmpty()) && currentPw.isEmpty()) {
-                etCurrentPassword.error = "현재 비밀번호를 입력해 주세요."
+            if ((changeEmail || newPw.isNotEmpty()) && !passwordVerified) {
+                showStatus("현재 비밀번호를 먼저 확인해 주세요.", "#C62828")
                 etCurrentPassword.requestFocus()
                 return@setOnClickListener
             }
@@ -81,6 +175,7 @@ class ProfileSettingActivity : AuthenticatedActivity() {
                 return@setOnClickListener
             }
             val save = it
+            isSaving = true
             save.isEnabled = false
             var pending = if (changeEmail || newPw.isNotEmpty())
                 user.reauthenticate(EmailAuthProvider.getCredential(email, currentPw))
@@ -105,13 +200,14 @@ class ProfileSettingActivity : AuthenticatedActivity() {
             if (changeEmail) pending = pending.onSuccessTask { user.verifyBeforeUpdateEmail(newEmail) }
             pending.addOnCompleteListener { result ->
                 if (isDestroyed || isFinishing) return@addOnCompleteListener
-                save.isEnabled = true
+                isSaving = false
+                if (etCurrentPassword.text.isEmpty()) setVerified(false) else updateSaveButton()
                 val message = if (result.isSuccessful) {
                     if (changeEmail) "새 이메일로 보낸 링크를 확인하면 이메일 변경이 완료됩니다."
                     else "변경 사항을 저장했습니다."
                 } else {
                     completed.joinToString(", ", postfix = if (completed.isEmpty()) "" else " 완료. ") +
-                        BackendErrors.message(result.exception ?: IllegalStateException())
+                            BackendErrors.message(result.exception ?: IllegalStateException())
                 }
                 Toast.makeText(this, message, Toast.LENGTH_LONG).show()
                 if (result.isSuccessful) finish()
