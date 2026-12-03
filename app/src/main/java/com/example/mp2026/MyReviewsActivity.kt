@@ -10,8 +10,10 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
+import com.example.mp2026.data.AcademyMapper
 import com.example.mp2026.ui.AuthenticatedActivity
 import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.ListenerRegistration
 import java.text.SimpleDateFormat
@@ -54,26 +56,7 @@ class MyReviewsActivity : AuthenticatedActivity() {
             items = emptyList(),
             onDeleteClick = { item -> deleteReview(item) },
             onDetailClick = { item ->
-                if (item.academyId.isNotBlank()) {
-                    AcademyDetailActivity.start(
-                        context = this,
-                        academy = Academy(
-                            id = item.academyId,
-                            name = item.academyName,
-                            category = item.category,
-                            address = "",
-                            latitude = 0.0,
-                            longitude = 0.0,
-                            tuition = 0,
-                            rating = item.rating,
-                            curriculum = "",
-                            price = "",
-                            image = ""
-                        )
-                    )
-                } else {
-                    Toast.makeText(this, "학원 상세 정보를 열 수 없습니다.", Toast.LENGTH_SHORT).show()
-                }
+                openAcademy(item)
             }
         )
 
@@ -144,6 +127,40 @@ class MyReviewsActivity : AuthenticatedActivity() {
                 myReviews.addAll(loaded)
                 renderReviewsUi()
             }
+    }
+
+    private fun openAcademy(item: MyReviewItem) {
+        val academies = db.collection("academies")
+
+        fun findByName() {
+            academies.whereEqualTo("name", item.academyName).limit(1).get()
+                .addOnSuccessListener(this) { result ->
+                    val doc = result.documents.firstOrNull()
+                    if (doc != null) showAcademy(doc) else showOpenError()
+                }
+                .addOnFailureListener(this) { showOpenError() }
+        }
+
+        if (item.academyId.isBlank()) {
+            findByName()
+            return
+        }
+
+        academies.document(item.academyId).get()
+            .addOnSuccessListener(this) { doc ->
+                if (doc.exists()) showAcademy(doc) else findByName()
+            }
+            .addOnFailureListener(this) { showOpenError() }
+    }
+
+    private fun showAcademy(doc: DocumentSnapshot) {
+        runCatching { AcademyMapper.fromFields(doc.id, doc.data.orEmpty()) }
+            .onSuccess { AcademyDetailActivity.start(this, it) }
+            .onFailure { showOpenError() }
+    }
+
+    private fun showOpenError() {
+        Toast.makeText(this, "학원 정보를 불러오지 못했습니다.", Toast.LENGTH_SHORT).show()
     }
 
     private fun deleteReview(item: MyReviewItem) {
