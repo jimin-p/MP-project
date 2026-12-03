@@ -3,12 +3,18 @@ package com.example.mp2026
 import android.Manifest
 import android.animation.ValueAnimator
 import android.app.Activity
+import android.content.Context
 import android.content.Intent
 import android.content.res.ColorStateList
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.ColorMatrix
 import android.graphics.ColorMatrixColorFilter
+import android.graphics.Paint
 import android.graphics.Typeface
+import android.graphics.drawable.BitmapDrawable
+import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.text.InputType
@@ -48,6 +54,8 @@ class HomeActivity : AuthenticatedActivity() {
     private var resultsExpanded = false
     private var handleOnly = false
     private var isFilterDialogOpen = false
+    private var collapseResults: () -> Unit = {}
+    private var focusMarker: Marker? = null
     private val categories = mapOf(
         R.id.btnHomeAll to "전체",
         R.id.btnHomeEdu to "입시교육",
@@ -176,6 +184,7 @@ class HomeActivity : AuthenticatedActivity() {
         }
 
         viewModel.state.observe(this, ::render)
+        if (savedInstanceState == null) focusFrom(intent)
         if (savedInstanceState == null) {
             AcademyAlertChecker.check(this)
             val auth = AuthRepository()
@@ -242,6 +251,10 @@ class HomeActivity : AuthenticatedActivity() {
         divider.addOnLayoutChangeListener { _, _, top, _, _, _, oldTop, _, _ ->
             if (oldTop != 0 && top != oldTop) settle(resultsExpanded, false)
         }
+        collapseResults = {
+            handleOnly = true
+            settle(false)
+        }
         handle.setOnClickListener {
             handleOnly = false
             settle(!resultsExpanded)
@@ -291,6 +304,74 @@ class HomeActivity : AuthenticatedActivity() {
         outState.putBoolean("handleOnly", handleOnly)
     }
 
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        focusFrom(intent)
+    }
+
+    private fun focusFrom(intent: Intent) {
+        if (!intent.hasExtra(EXTRA_FOCUS_LAT)) return
+        val point = GeoPoint(
+            intent.getDoubleExtra(EXTRA_FOCUS_LAT, 0.0),
+            intent.getDoubleExtra(EXTRA_FOCUS_LON, 0.0)
+        )
+        val name = intent.getStringExtra(EXTRA_FOCUS_NAME).orEmpty()
+        intent.removeExtra(EXTRA_FOCUS_LAT)
+        centerOnResults = false
+
+        focusMarker?.let { map.overlays.remove(it) }
+        val pin = getDrawable(R.drawable.ic_academy_pin) ?: return
+        val labeled = labeledPin(pin, name)
+        val marker = Marker(map).apply {
+            icon = labeled
+            position = point
+            infoWindow = null
+            setAnchor(Marker.ANCHOR_CENTER, pin.intrinsicHeight.toFloat() / labeled.bitmap.height)
+            setOnMarkerClickListener { _, _ -> false }
+        }
+        focusMarker = marker
+        map.overlays.add(marker)
+
+        findViewById<View>(R.id.bottomSheetLayout).visibility = View.VISIBLE
+        map.post {
+            collapseResults()
+            map.controller.setZoom(17.0)
+            map.controller.setCenter(point)
+            map.invalidate()
+        }
+    }
+
+    private fun labeledPin(pin: Drawable, name: String): BitmapDrawable {
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            textSize = dp(13).toFloat()
+            textAlign = Paint.Align.CENTER
+            typeface = Typeface.DEFAULT_BOLD
+        }
+        val pinWidth = pin.intrinsicWidth
+        val pinHeight = pin.intrinsicHeight
+        val width = maxOf(pinWidth, paint.measureText(name).toInt() + dp(8))
+        val height = pinHeight + dp(20)
+        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        bitmap.density = resources.displayMetrics.densityDpi
+        val canvas = Canvas(bitmap)
+
+        val left = (width - pinWidth) / 2
+        pin.setBounds(left, 0, left + pinWidth, pinHeight)
+        pin.draw(canvas)
+
+        val x = width / 2f
+        val y = pinHeight + dp(15).toFloat()
+        paint.style = Paint.Style.STROKE
+        paint.strokeWidth = dp(3).toFloat()
+        paint.color = Color.WHITE
+        canvas.drawText(name, x, y, paint)
+        paint.style = Paint.Style.FILL
+        paint.color = Color.parseColor("#1B1B1B")
+        canvas.drawText(name, x, y, paint)
+
+        return BitmapDrawable(resources, bitmap)
+    }
+
     private fun render(state: AcademyUiState) {
         if (mappedItems != state.items) {
             mappedItems = state.items
@@ -308,6 +389,7 @@ class HomeActivity : AuthenticatedActivity() {
                 }
                 map.overlays.add(marker)
             }
+            focusMarker?.let { map.overlays.add(it) }
             if (centerOnResults && mappedItems.isNotEmpty()) {
                 val first = mappedItems.first()
                 map.controller.setCenter(GeoPoint(first.latitude, first.longitude))
@@ -581,4 +663,21 @@ class HomeActivity : AuthenticatedActivity() {
     }
 
     private fun toast(message: String) = Toast.makeText(this, message, Toast.LENGTH_LONG).show()
+
+    companion object {
+        private const val EXTRA_FOCUS_LAT = "extra_focus_lat"
+        private const val EXTRA_FOCUS_LON = "extra_focus_lon"
+        private const val EXTRA_FOCUS_NAME = "extra_focus_name"
+
+        fun showOnMap(context: Context, name: String, latitude: Double, longitude: Double) {
+            context.startActivity(
+                Intent(context, HomeActivity::class.java).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                    putExtra(EXTRA_FOCUS_NAME, name)
+                    putExtra(EXTRA_FOCUS_LAT, latitude)
+                    putExtra(EXTRA_FOCUS_LON, longitude)
+                }
+            )
+        }
+    }
 }

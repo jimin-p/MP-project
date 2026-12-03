@@ -2,19 +2,25 @@ package com.example.mp2026
 
 import android.content.Context
 import android.content.Intent
+import android.graphics.Color
 import android.os.Bundle
 import android.util.Log
 import android.view.View
 import android.widget.Button
 import android.widget.ImageButton
 import android.widget.ImageView
+import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
+import androidx.core.widget.NestedScrollView
 import com.example.mp2026.ui.AuthenticatedActivity
 import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.ListenerRegistration
 import java.text.NumberFormat
+import java.text.SimpleDateFormat
 import java.util.Locale
 
 class AcademyDetailActivity : AuthenticatedActivity() {
@@ -24,6 +30,14 @@ class AcademyDetailActivity : AuthenticatedActivity() {
 
     private var isFavorite = false
     private var isUpdatingFavorite = false
+
+    private var reviewListener: ListenerRegistration? = null
+    private var reviewAcademyId = ""
+    private var baseRating = 0.0
+    private var shownRating = 0.0
+    private var shownReviewCount = 0
+    private var showAllReviews = false
+    private var reviews: List<DocumentSnapshot> = emptyList()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -73,8 +87,13 @@ class AcademyDetailActivity : AuthenticatedActivity() {
             visibility = if (target.isEmpty()) View.GONE else View.VISIBLE
         }
         findViewById<TextView>(R.id.tvDetailName).text = name
-        findViewById<TextView>(R.id.tvDetailRatingMeta).text =
-            "★ ${String.format(Locale.KOREA, "%.1f", rating)}  리뷰 ${reviewCount}개"
+        reviewAcademyId = docId
+        baseRating = rating
+        showRating(rating, reviewCount)
+        findViewById<TextView>(R.id.tvDetailRatingMeta).setOnClickListener {
+            val header = findViewById<TextView>(R.id.tvReviewHeader)
+            findViewById<NestedScrollView>(R.id.scrollDetailContent).smoothScrollTo(0, header.top)
+        }
         findViewById<TextView>(R.id.tvDetailAddress).text = address
 
         val formattedTuition = if (price.isNotBlank()) {
@@ -117,11 +136,11 @@ class AcademyDetailActivity : AuthenticatedActivity() {
                     "latitude" to latitude,
                     "longitude" to longitude,
                     "tuition" to tuition,
-                    "rating" to rating,
+                    "rating" to shownRating,
                     "curriculum" to curriculum,
                     "price" to formattedTuition,
                     "image" to image,
-                    "reviewCount" to reviewCount,
+                    "reviewCount" to shownReviewCount,
                     "createdAt" to FieldValue.serverTimestamp()
                 )
                 favDocRef.set(favoriteData)
@@ -152,7 +171,7 @@ class AcademyDetailActivity : AuthenticatedActivity() {
         }
 
         findViewById<TextView>(R.id.btnViewMap).setOnClickListener {
-            Toast.makeText(this, "$address 위치 확인 기능은 준비 중입니다.", Toast.LENGTH_SHORT).show()
+            openMap(name, latitude, longitude)
         }
         findViewById<Button>(R.id.btnKakaoConsult).setOnClickListener {
             val cleanedPhone = phone.replace(Regex("[^0-9+]"), "")
@@ -167,6 +186,87 @@ class AcademyDetailActivity : AuthenticatedActivity() {
         findViewById<Button>(R.id.btnWriteReview).setOnClickListener {
             ReviewWriteActivity.start(this, docId, name, category)
         }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        if (auth.currentUser == null || reviewAcademyId.isBlank()) return
+        reviewListener = db.collection("reviews")
+            .whereEqualTo("academyId", reviewAcademyId)
+            .addSnapshotListener { snapshot, error ->
+                if (error != null || snapshot == null) return@addSnapshotListener
+                reviews = snapshot.documents.sortedByDescending {
+                    it.getTimestamp("createdAt")?.seconds ?: Long.MAX_VALUE
+                }
+                val ratings = reviews.mapNotNull { (it.get("rating") as? Number)?.toDouble() }
+                val allRatings = if (baseRating > 0.0) ratings + baseRating else ratings
+                val average = if (allRatings.isEmpty()) 0.0 else allRatings.average()
+                showRating(average, reviews.size)
+                renderReviews()
+            }
+    }
+
+    override fun onStop() {
+        reviewListener?.remove()
+        reviewListener = null
+        super.onStop()
+    }
+
+    private fun showRating(rating: Double, count: Int) {
+        shownRating = rating
+        shownReviewCount = count
+        findViewById<TextView>(R.id.tvDetailRatingMeta).text =
+            "★ ${String.format(Locale.KOREA, "%.1f", rating)}  리뷰 ${count}개 ›"
+    }
+
+    private fun renderReviews() {
+        findViewById<TextView>(R.id.tvReviewHeader).text = "수강 후기 ${reviews.size}"
+        val container = findViewById<LinearLayout>(R.id.layoutDetailReviews)
+        container.removeAllViews()
+        val density = resources.displayMetrics.density
+        fun dp(value: Int) = (value * density).toInt()
+
+        fun text(value: String, size: Float, color: String, top: Int) = TextView(this).apply {
+            text = value
+            textSize = size
+            setTextColor(Color.parseColor(color))
+            setPadding(0, dp(top), 0, 0)
+        }
+
+        if (reviews.isEmpty()) {
+            container.addView(text("아직 작성된 후기가 없어요.", 14f, "#888888", 10))
+            return
+        }
+
+        val formatter = SimpleDateFormat("yyyy.MM.dd", Locale.KOREA)
+        val visible = if (showAllReviews) reviews else reviews.take(3)
+
+        visible.forEach { doc ->
+            val stars = ((doc.get("rating") as? Number)?.toInt() ?: 0).coerceIn(0, 5)
+            val author = doc.getString("authorName").orEmpty().ifBlank { "회원" }.take(2) + "***"
+            val date = doc.getTimestamp("createdAt")?.toDate()?.let { formatter.format(it) }.orEmpty()
+
+            container.addView(text("★".repeat(stars) + "☆".repeat(5 - stars), 13f, "#FFB300", 14))
+            container.addView(text(doc.getString("content").orEmpty(), 14f, "#333333", 4))
+            container.addView(text("$author  $date", 12f, "#999999", 4))
+        }
+
+        if (!showAllReviews && reviews.size > visible.size) {
+            container.addView(text("후기 전체 보기", 14f, "#2E7D32", 16).apply {
+                setOnClickListener {
+                    showAllReviews = true
+                    renderReviews()
+                }
+            })
+        }
+    }
+
+    private fun openMap(name: String, latitude: Double, longitude: Double) {
+        if (latitude == 0.0 || longitude == 0.0) {
+            Toast.makeText(this, "위치 정보가 없는 학원입니다.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        HomeActivity.showOnMap(this, name, latitude, longitude)
     }
 
     private fun showStar(button: ImageButton, filled: Boolean) {
