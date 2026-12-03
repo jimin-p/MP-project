@@ -37,7 +37,7 @@
             android:layout_marginStart="10dp"
             android:layout_weight="1"
             android:text="동작구 상도동 학원 검색"
-            android:textColor="#333333"
+            android:textColor="#888888"
             android:textSize="15sp" />
 
         <ImageView

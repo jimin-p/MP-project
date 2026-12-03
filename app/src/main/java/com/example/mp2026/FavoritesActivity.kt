@@ -2,6 +2,12 @@ package com.example.mp2026
 
 import android.content.Intent
 import android.os.Bundle
+import com.google.android.material.button.MaterialButton
+import com.google.android.material.bottomsheet.BottomSheetDialog
+import android.widget.LinearLayout
+import android.view.Gravity
+import android.graphics.Color
+import android.content.res.ColorStateList
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
@@ -11,11 +17,9 @@ import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.TextView
 import android.widget.Toast
-import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
-import com.bumptech.glide.Glide
 import com.google.android.gms.tasks.Tasks
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
@@ -33,7 +37,8 @@ data class FavoriteAcademyUi(
     val tuitionText: String,
     val scheduleText: String,
     val imageUrl: String? = null,
-    val isSelectedForCompare: Boolean = false
+    val isSelectedForCompare: Boolean = false,
+    val category: String = ""
 )
 
 class FavoritesActivity : AppCompatActivity() {
@@ -170,7 +175,8 @@ class FavoritesActivity : AppCompatActivity() {
                         tuitionText = tuitionText,
                         scheduleText = "찜한 학원",
                         imageUrl = imageUrl,
-                        isSelectedForCompare = selectedCompareIds.contains(docId)
+                        isSelectedForCompare = selectedCompareIds.contains(docId),
+                        category = category
                     )
                 }
 
@@ -186,9 +192,9 @@ class FavoritesActivity : AppCompatActivity() {
     }
 
     private fun confirmDeleteSelected() {
-        val targetIds = selectedCompareIds.toList()
+        val targetIds = selectedCompareIds.toList().ifEmpty { favorites.map { it.id } }
         if (targetIds.isEmpty()) {
-            Toast.makeText(this, "삭제할 학원을 선택해 주세요.", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "삭제할 학원이 없습니다.", Toast.LENGTH_SHORT).show()
             return
         }
 
@@ -198,13 +204,56 @@ class FavoritesActivity : AppCompatActivity() {
             return
         }
 
-        AlertDialog.Builder(this)
-            .setMessage("선택한 학원 ${targetIds.size}곳을 찜 목록에서 삭제할까요?")
-            .setPositiveButton("삭제") { _, _ ->
-                deleteSelectedFavorites(uid, targetIds)
+        val message =
+            if (selectedCompareIds.isEmpty()) "찜한 학원 ${targetIds.size}곳을 모두 삭제할까요?"
+            else "선택한 학원 ${targetIds.size}곳을 삭제할까요?"
+        showDeleteSheet(message) { deleteSelectedFavorites(uid, targetIds) }
+    }
+
+    private fun showDeleteSheet(message: String, onDelete: () -> Unit) {
+        val dialog = BottomSheetDialog(this)
+        fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
+
+        fun button(label: String, background: String, textColor: String, action: () -> Unit) =
+            MaterialButton(this).apply {
+                text = label
+                textSize = 15f
+                setTextColor(Color.parseColor(textColor))
+                backgroundTintList = ColorStateList.valueOf(Color.parseColor(background))
+                cornerRadius = dp(8)
+                setOnClickListener {
+                    dialog.dismiss()
+                    action()
+                }
             }
-            .setNegativeButton("취소", null)
-            .show()
+
+        val title = TextView(this).apply {
+            text = message
+            textSize = 17f
+            setTextColor(Color.parseColor("#1B1B1B"))
+            gravity = Gravity.CENTER
+        }
+
+        val buttons = LinearLayout(this).apply {
+            addView(
+                button("취소", "#F1F3F2", "#333333") {},
+                LinearLayout.LayoutParams(0, dp(52), 1f).apply { marginEnd = dp(8) }
+            )
+            addView(
+                button("삭제", "#2E7D32", "#FFFFFF", onDelete),
+                LinearLayout.LayoutParams(0, dp(52), 1f)
+            )
+        }
+
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(28), dp(20), dp(20))
+            addView(title)
+            addView(buttons, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(24) })
+        }
+
+        dialog.setContentView(content)
+        dialog.show()
     }
 
     private fun deleteSelectedFavorites(uid: String, idsToDelete: List<String>) {
@@ -215,7 +264,7 @@ class FavoritesActivity : AppCompatActivity() {
         Tasks.whenAllComplete(deleteTasks)
             .addOnSuccessListener {
                 selectedCompareIds.removeAll(idsToDelete.toSet())
-                Toast.makeText(this, "선택한 학원을 삭제했습니다.", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, "학원 ${idsToDelete.size}곳을 삭제했습니다.", Toast.LENGTH_SHORT).show()
                 renderFavoritesUi()
             }
             .addOnFailureListener {
@@ -236,11 +285,6 @@ class FavoritesActivity : AppCompatActivity() {
             return
         }
 
-        if (selectedCompareIds.size >= 2) {
-            tvAiBannerGuide.text = "비교할 학원을 바꾸려면 선택을 먼저 해제해 주세요."
-            return
-        }
-
         selectedCompareIds.add(targetId)
         favorites[index] = current.copy(isSelectedForCompare = true)
         renderFavoritesUi()
@@ -253,17 +297,18 @@ class FavoritesActivity : AppCompatActivity() {
         tvFavoriteTotalCount.text = "전체 $total"
         tvSelectedCount.text = "${selected}개 선택됨"
 
-        btnDeleteSelectedFavorites.isEnabled = selected > 0
-        btnDeleteSelectedFavorites.alpha = if (selected > 0) 1.0f else 0.4f
+        btnDeleteSelectedFavorites.text = if (selected > 0) "선택 삭제" else "전체 삭제"
+        btnDeleteSelectedFavorites.isEnabled = total > 0
+        btnDeleteSelectedFavorites.alpha = if (total > 0) 1.0f else 0.4f
 
-        btnAiCompare.text = "2개 학원 AI 비교하기 ($selected/2)"
+        btnAiCompare.text = "비교하기 ($selected/2)"
         btnAiCompare.isEnabled = selected == 2
         btnAiCompare.alpha = if (selected == 2) 1.0f else 0.5f
 
-        tvAiBannerGuide.text = when (selected) {
-            2 -> "학원 2개가 선택되었습니다. AI 비교 리포트를 생성할 수 있어요."
-            1 -> "AI 비교 리포트 생성까지 1개 더 선택해 주세요."
-            else -> "학원을 2개 선택하면 AI 비교 리포트가 생성됩니다."
+        tvAiBannerGuide.text = when {
+            selected == 2 -> "2곳을 선택했어요."
+            selected > 2 -> "비교는 2곳만 할 수 있어요."
+            else -> "비교할 학원 2곳을 선택해 주세요."
         }
 
         if (total == 0) {
@@ -310,7 +355,6 @@ private class FavoriteAcademyAdapter(
         private val tvFavSchedule: TextView = itemView.findViewById(R.id.tvFavSchedule)
 
         fun bind(item: FavoriteAcademyUi, onItemClick: (FavoriteAcademyUi) -> Unit) {
-            cbSelectFavorite.setOnCheckedChangeListener(null)
             cbSelectFavorite.isChecked = item.isSelectedForCompare
             tvFavCategoryTarget.text = item.categoryTarget
             tvFavAcademyName.text = item.name
@@ -318,20 +362,15 @@ private class FavoriteAcademyAdapter(
             tvFavTuition.text = item.tuitionText
             tvFavSchedule.text = item.scheduleText
 
-            val url = item.imageUrl?.trim().orEmpty()
-            if (url.startsWith("http://") || url.startsWith("https://")) {
-                Glide.with(itemView.context)
-                    .load(url)
-                    .placeholder(R.drawable.ic_launcher_foreground)
-                    .error(R.drawable.ic_launcher_foreground)
-                    .centerCrop()
-                    .into(ivFavThumbnail)
-            } else {
-                ivFavThumbnail.setImageResource(R.drawable.ic_launcher_foreground)
-            }
+            AcademyImageHelper.loadAcademyImage(
+                imageView = ivFavThumbnail,
+                rawImageUrl = item.imageUrl,
+                academyId = item.id,
+                academyName = item.name,
+                category = item.category
+            )
 
             itemView.setOnClickListener { onItemClick(item) }
-            cbSelectFavorite.setOnClickListener { onItemClick(item) }
         }
     }
 }

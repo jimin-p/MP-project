@@ -28,15 +28,24 @@ data class AcademySearch(
     }
 
     fun applyTo(academies: List<Academy>): List<Academy> {
-        val words = keyword.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
+        val words = keyword.trim().split(Regex("\\s+"))
+            .map { normalizeText(it).removeSuffix("학원") }
+            .filter { it.isNotEmpty() }
+
+        val scores = mutableMapOf<Academy, Int>()
+
         val filtered = academies.filter { academy ->
-            val text = "${academy.name} ${academy.address} ${academy.curriculum} ${academy.category}"
-            (category == "전체" || academy.category == normalizeCategory(category)) &&
-                words.all { text.contains(it, ignoreCase = true) } &&
-                (maxTuition == null || academy.tuition <= maxTuition) &&
-                academy.rating >= minRating &&
-                (radiusKm == null || (origin != null && distanceKm(origin, academy) <= radiusKm))
+            // 검색어 중 하나라도 관련 있으면 포함
+            val score = words.sumOf { score(academy, it) }
+            scores[academy] = score
+
+            (words.isEmpty() || score > 0) &&
+                    (category == "전체" || academy.category == normalizeCategory(category)) &&
+                    (maxTuition == null || academy.tuition <= maxTuition) &&
+                    academy.rating >= minRating &&
+                    (radiusKm == null || (origin != null && distanceKm(origin, academy) <= radiusKm))
         }
+
         val comparator = when (sort) {
             AcademySort.NAME -> compareBy<Academy> { it.name }
             AcademySort.RATING -> compareByDescending { it.rating }
@@ -44,10 +53,87 @@ data class AcademySearch(
             AcademySort.TUITION -> compareBy { it.tuition }
             AcademySort.DISTANCE -> compareBy { origin?.let { point -> distanceKm(point, it) } ?: Double.MAX_VALUE }
         }
-        return filtered.sortedWith(comparator.thenBy { it.name }.thenBy { it.id })
+
+        // 관련도 점수가 높은 순, 점수가 같으면 선택한 정렬 기준
+        return filtered.sortedWith(
+            compareByDescending<Academy> { scores[it] }
+                .then(comparator)
+                .thenBy { it.name }
+                .thenBy { it.id }
+        )
     }
 
+    // 직접 일치 100점, 연관어 일치 10점, 같은 분야 1점, 무관 0점
+    private fun score(academy: Academy, word: String): Int {
+        val mainFields = listOf(academy.name, academy.curriculum, academy.category)
+            .map { normalizeText(it) }
+        fun found(term: String) = mainFields.any { it.contains(term) }
+
+        if (found(word) || normalizeText(academy.address).contains(word)) return 100
+
+        // "영어회화"처럼 붙여 쓴 검색어도 인식. 가장 길게 일치한 단어 기준
+        // ("중국어"가 "국어"로 인식되지 않도록)
+        val longest = TOPICS.flatMap { it.triggers }
+            .filter { word.contains(it) }
+            .maxOfOrNull { it.length } ?: return 0
+        val topics = TOPICS.filter { topic ->
+            topic.triggers.any { it.length == longest && word.contains(it) }
+        }
+
+        return when {
+            topics.any { topic -> topic.related.any { found(it) } } -> 10
+            topics.any { it.category == academy.category } -> 1
+            else -> 0
+        }
+    }
+
+    private class Topic(
+        val category: String?,       // 같은 분야로 보여줄 카테고리
+        val triggers: List<String>,  // 사용자가 검색할 만한 단어
+        val related: List<String>    // 학원 정보에서 찾을 단어
+    )
+
     companion object {
+        // 영어는 소문자, 띄어쓰기 없이 입력
+        private val TOPICS = listOf(
+            // 어학
+            Topic("어학",
+                listOf("영어", "토익", "toeic", "토플", "toefl", "텝스", "오픽", "opic", "아이엘츠", "ielts", "english"),
+                listOf("영어", "토익", "toeic", "토플", "toefl", "텝스", "오픽", "opic", "아이엘츠", "ielts", "english", "잉글리시")),
+            Topic("어학",
+                listOf("중국어", "hsk"), listOf("중국어", "hsk")),
+            Topic("어학",
+                listOf("일본어", "jlpt"), listOf("일본어", "jlpt")),
+            Topic("어학",
+                listOf("외국어", "어학", "회화"), listOf("회화", "영어", "중국어", "일본어")),
+            // 입시교육
+            Topic("입시교육",
+                listOf("수능", "내신", "입시", "교육", "국어", "수학", "과학", "논술", "국영수", "초등", "중등", "고등"),
+                listOf("수능", "내신", "입시", "국영수", "수학", "논술")),
+            // 예체능
+            Topic("예체능",
+                listOf("음악", "악기", "피아노", "바이올린", "플루트", "클라리넷", "드럼", "보컬", "노래"),
+                listOf("음악", "악기", "피아노", "바이올린", "플루트", "클라리넷", "드럼", "보컬")),
+            Topic("예체능",
+                listOf("미술", "그림", "드로잉", "디자인"), listOf("미술", "드로잉", "디자인")),
+            Topic("예체능",
+                listOf("춤", "댄스", "무용", "발레"), listOf("댄스", "무용", "발레")),
+            Topic("예체능",
+                listOf("운동", "체육", "스포츠", "태권도", "수영", "펜싱", "체대"),
+                listOf("체육", "스포츠", "태권도", "수영", "펜싱", "체대")),
+            // 자격증
+            Topic("자격증",
+                listOf("자격증", "코딩", "컴퓨터", "프로그래밍", "컴활"),
+                listOf("코딩", "컴퓨터", "프로그래밍", "컴활")),
+            // 원데이클래스
+            Topic("원데이클래스",
+                listOf("원데이", "체험", "취미", "공방", "베이킹", "요리", "공예"),
+                listOf("원데이", "취미", "공방", "베이킹", "요리", "공예"))
+        )
+
+        private fun normalizeText(text: String) =
+            text.lowercase().replace(Regex("\\s+"), "")
+
         fun normalizeCategory(category: String) = if (category == "교육") "입시교육" else category
 
         fun distanceKm(origin: Coordinates, academy: Academy): Double {

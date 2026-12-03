@@ -1,12 +1,12 @@
 package com.example.mp2026
 
 import android.content.Intent
+import android.content.res.ColorStateList
 import android.graphics.Color
 import android.os.Bundle
 import android.view.View
 import android.widget.Button
 import android.widget.ImageButton
-import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
@@ -16,10 +16,6 @@ import com.example.mp2026.ui.AuthenticatedActivity
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.ListenerRegistration
-import com.google.firebase.firestore.Query
-import java.text.NumberFormat
-import java.text.SimpleDateFormat
-import java.util.Locale
 
 class MyPageActivity : AuthenticatedActivity() {
 
@@ -28,11 +24,11 @@ class MyPageActivity : AuthenticatedActivity() {
 
     private var favoritesListener: ListenerRegistration? = null
     private var savedComparesListener: ListenerRegistration? = null
+    private var reviewsListener: ListenerRegistration? = null
 
     private lateinit var tvFavoriteCount: TextView
     private lateinit var tvEnrollmentSummary: TextView
-    private lateinit var layoutMyPageFavorites: LinearLayout
-    private lateinit var layoutMyPageSavedCompares: LinearLayout
+    private lateinit var tvReviewCount: TextView
 
     override fun onStart() {
         super.onStart()
@@ -51,6 +47,8 @@ class MyPageActivity : AuthenticatedActivity() {
         favoritesListener = null
         savedComparesListener?.remove()
         savedComparesListener = null
+        reviewsListener?.remove()
+        reviewsListener = null
         super.onStop()
     }
 
@@ -60,8 +58,7 @@ class MyPageActivity : AuthenticatedActivity() {
 
         tvFavoriteCount = findViewById(R.id.tvFavoriteCount)
         tvEnrollmentSummary = findViewById(R.id.tvEnrollmentSummary)
-        layoutMyPageFavorites = findViewById(R.id.layoutMyPageFavorites)
-        layoutMyPageSavedCompares = findViewById(R.id.layoutMyPageSavedCompares)
+        tvReviewCount = findViewById(R.id.tvReviewCount)
 
         findViewById<ImageButton>(R.id.btnBackToMain).setOnClickListener {
             finish()
@@ -83,10 +80,8 @@ class MyPageActivity : AuthenticatedActivity() {
             startActivity(Intent(this, MyReviewsActivity::class.java))
         }
 
-        findViewById<SwitchCompat>(R.id.switchAcademyAlarm).setOnCheckedChangeListener { _, isChecked ->
-            val msg = if (isChecked) "학원 알람이 켜졌습니다." else "학원 알람이 꺼졌습니다."
-            Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
-        }
+        setupAlarmSwitch(R.id.switchFavoriteAlarm, AcademyAlertChecker.KEY_FAVORITE, "찜한 학원 변경 알림")
+        setupAlarmSwitch(R.id.switchInterestAlarm, AcademyAlertChecker.KEY_INTEREST, "관심 분야 새 학원 알림")
 
         findViewById<TextView>(R.id.btnRegionInterest).setOnClickListener {
             startActivity(Intent(this, InterestSettingsActivity::class.java))
@@ -101,173 +96,60 @@ class MyPageActivity : AuthenticatedActivity() {
         }
     }
 
+    private fun setupAlarmSwitch(viewId: Int, key: String, label: String) {
+        val switch = findViewById<SwitchCompat>(viewId)
+        val uid = firebaseAuth.currentUser?.uid.orEmpty()
+        val states = arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf())
+        switch.thumbTintList = ColorStateList(
+            states, intArrayOf(Color.parseColor("#2E7D32"), Color.parseColor("#FAFAFA"))
+        )
+        switch.trackTintList = ColorStateList(
+            states, intArrayOf(Color.parseColor("#A5D6A7"), Color.parseColor("#CCCCCC"))
+        )
+        switch.isChecked = AcademyAlertChecker.isEnabled(this, key, uid)
+        switch.setOnCheckedChangeListener { _, isChecked ->
+            AcademyAlertChecker.setEnabled(this, key, uid, isChecked)
+            val state = if (isChecked) "켰어요" else "껐어요"
+            Toast.makeText(this, "${label}을 $state.", Toast.LENGTH_SHORT).show()
+        }
+    }
+
     private fun observeMyPageActivity() {
         favoritesListener?.remove()
         savedComparesListener?.remove()
+        reviewsListener?.remove()
 
         val uid = firebaseAuth.currentUser?.uid
         if (uid == null) {
             tvFavoriteCount.text = "0곳 >"
             tvEnrollmentSummary.text = "0건 >"
-            renderEmptyPreview(layoutMyPageFavorites, "로그인 후 찜한 학원을 볼 수 있어요.")
-            renderEmptyPreview(layoutMyPageSavedCompares, "로그인 후 저장된 비교 내역을 볼 수 있어요.")
+            tvReviewCount.text = "0건 >"
             return
         }
 
-        // 1. 찜한 학원 구독
-        favoritesListener = db.collection("users")
-            .document(uid)
-            .collection("favorites")
+        val userRef = db.collection("users").document(uid)
+
+        favoritesListener = userRef.collection("favorites")
             .addSnapshotListener { snapshot, error ->
                 if (error != null || snapshot == null) return@addSnapshotListener
-
-                val totalCount = snapshot.size()
-                tvFavoriteCount.text = "${totalCount}곳 >"
-
-                val previewItems = snapshot.documents.take(3).mapNotNull { doc ->
-                    val name = (doc.getString("name") ?: "").trim()
-                    if (name.isEmpty()) return@mapNotNull null
-                    val category = (doc.getString("category") ?: "학원").trim().ifEmpty { "학원" }
-                    val price = (doc.getString("price") ?: "").trim()
-                    val tuitionNum = (doc.getLong("tuition") ?: -1L).toInt()
-                    val feeText = when {
-                        price.isNotEmpty() -> price
-                        tuitionNum > 0 -> "월 ${NumberFormat.getNumberInstance(Locale.KOREA).format(tuitionNum)}원"
-                        else -> ""
-                    }
-                    val sub = if (feeText.isNotEmpty()) "$category · $feeText" else category
-                    name to sub
-                }
-
-                renderPreviewList(
-                    container = layoutMyPageFavorites,
-                    items = previewItems,
-                    emptyMessage = "아직 찜한 학원이 없습니다.",
-                    onClick = { startActivity(Intent(this, FavoritesActivity::class.java)) }
-                )
+                tvFavoriteCount.text = "${snapshot.size()}곳 >"
             }
 
-        // 2. 비교 결과 저장 내역 구독
-        savedComparesListener = db.collection("users")
-            .document(uid)
-            .collection("saved_compares")
-            .orderBy("createdAt", Query.Direction.DESCENDING)
+        savedComparesListener = userRef.collection("saved_compares")
             .addSnapshotListener { snapshot, error ->
-                if (error != null || snapshot == null) {
-                    db.collection("users")
-                        .document(uid)
-                        .collection("saved_compares")
-                        .get()
-                        .addOnSuccessListener { fallbackSnap ->
-                            bindSavedComparesPreview(
-                                count = fallbackSnap.size(),
-                                items = fallbackSnap.documents.take(3).map { doc ->
-                                    val title = (doc.getString("academiesTitle") ?: "").trim().ifEmpty {
-                                        val l = (doc.getString("leftAcademyName") ?: "학원 1").trim()
-                                        val r = (doc.getString("rightAcademyName") ?: "학원 2").trim()
-                                        "$l vs $r"
-                                    }
-                                    val summary = (doc.getString("summaryText") ?: "AI 비교 리포트").trim()
-                                    val dateStr = doc.getTimestamp("createdAt")?.toDate()?.let {
-                                        SimpleDateFormat("MM.dd", Locale.KOREA).format(it)
-                                    } ?: "저장됨"
-                                    title to "$dateStr · $summary"
-                                }
-                            )
-                        }
-                    return@addSnapshotListener
+                if (error != null || snapshot == null) return@addSnapshotListener
+                tvEnrollmentSummary.text = "${snapshot.size()}건 >"
+            }
+
+        reviewsListener = db.collection("reviews")
+            .whereEqualTo("userId", uid)
+            .addSnapshotListener { snapshot, error ->
+                if (error != null || snapshot == null) return@addSnapshotListener
+                val count = snapshot.documents.count { doc ->
+                    !doc.getString("academyName").isNullOrBlank() || !doc.getString("content").isNullOrBlank()
                 }
-
-                val items = snapshot.documents.take(3).map { doc ->
-                    val title = (doc.getString("academiesTitle") ?: "").trim().ifEmpty {
-                        val l = (doc.getString("leftAcademyName") ?: "학원 1").trim()
-                        val r = (doc.getString("rightAcademyName") ?: "학원 2").trim()
-                        "$l vs $r"
-                    }
-                    val summary = (doc.getString("summaryText") ?: "AI 비교 리포트").trim()
-                    val dateStr = doc.getTimestamp("createdAt")?.toDate()?.let {
-                        SimpleDateFormat("MM.dd", Locale.KOREA).format(it)
-                    } ?: "저장됨"
-                    title to "$dateStr · $summary"
-                }
-                bindSavedComparesPreview(count = snapshot.size(), items = items)
+                tvReviewCount.text = "${count}건 >"
             }
-    }
-
-    private fun bindSavedComparesPreview(count: Int, items: List<Pair<String, String>>) {
-        tvEnrollmentSummary.text = "${count}건 >"
-        renderPreviewList(
-            container = layoutMyPageSavedCompares,
-            items = items,
-            emptyMessage = "저장된 비교 결과가 없습니다.",
-            onClick = { startActivity(Intent(this, SavedComparesActivity::class.java)) }
-        )
-    }
-
-    private fun renderEmptyPreview(container: LinearLayout, message: String) {
-        container.removeAllViews()
-        val tv = TextView(this).apply {
-            text = message
-            setTextColor(Color.parseColor("#888888"))
-            textSize = 13f
-            setPadding(4, 4, 4, 4)
-        }
-        container.addView(tv)
-    }
-
-    private fun renderPreviewList(
-        container: LinearLayout,
-        items: List<Pair<String, String>>,
-        emptyMessage: String,
-        onClick: () -> Unit
-    ) {
-        container.removeAllViews()
-        if (items.isEmpty()) {
-            renderEmptyPreview(container, emptyMessage)
-            return
-        }
-
-        items.forEachIndexed { idx, (title, subtitle) ->
-            val row = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                setPadding(6, 8, 6, 8)
-                isClickable = true
-                isFocusable = true
-                setOnClickListener { onClick() }
-            }
-
-            val tvTitle = TextView(this).apply {
-                text = title
-                setTextColor(Color.parseColor("#1B1B1B"))
-                textSize = 14f
-                setTypeface(typeface, android.graphics.Typeface.BOLD)
-            }
-
-            val tvSub = TextView(this).apply {
-                text = subtitle
-                setTextColor(Color.parseColor("#555555"))
-                textSize = 12f
-                setPadding(0, 2, 0, 0)
-            }
-
-            row.addView(tvTitle)
-            row.addView(tvSub)
-            container.addView(row)
-
-            if (idx < items.lastIndex) {
-                val divider = View(this).apply {
-                    layoutParams = LinearLayout.LayoutParams(
-                        LinearLayout.LayoutParams.MATCH_PARENT,
-                        1
-                    ).apply {
-                        topMargin = 2
-                        bottomMargin = 2
-                    }
-                    setBackgroundColor(Color.parseColor("#E5EAE5"))
-                }
-                container.addView(divider)
-            }
-        }
     }
 
     private fun showWithdrawConfirmDialog() {

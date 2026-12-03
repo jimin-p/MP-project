@@ -136,13 +136,14 @@
                                 android:textSize="12sp" />
                         </LinearLayout>
 
-                        <CheckBox
+                        <androidx.appcompat.widget.AppCompatCheckBox
                             android:id="@+id/cbInterestEntrance"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:buttonTint="#2E7D32"
+                            android:button="@drawable/selector_checkbox"
                             android:clickable="false"
-                            android:focusable="false" />
+                            android:focusable="false"
+                            app:buttonTint="@null" />
                     </LinearLayout>
 
                     <View
@@ -186,13 +187,14 @@
                                 android:textSize="12sp" />
                         </LinearLayout>
 
-                        <CheckBox
+                        <androidx.appcompat.widget.AppCompatCheckBox
                             android:id="@+id/cbInterestLanguage"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:buttonTint="#2E7D32"
+                            android:button="@drawable/selector_checkbox"
                             android:clickable="false"
-                            android:focusable="false" />
+                            android:focusable="false"
+                            app:buttonTint="@null" />
                     </LinearLayout>
 
                     <View
@@ -236,13 +238,14 @@
                                 android:textSize="12sp" />
                         </LinearLayout>
 
-                        <CheckBox
+                        <androidx.appcompat.widget.AppCompatCheckBox
                             android:id="@+id/cbInterestCertificate"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:buttonTint="#2E7D32"
+                            android:button="@drawable/selector_checkbox"
                             android:clickable="false"
-                            android:focusable="false" />
+                            android:focusable="false"
+                            app:buttonTint="@null" />
                     </LinearLayout>
 
                     <View
@@ -286,13 +289,14 @@
                                 android:textSize="12sp" />
                         </LinearLayout>
 
-                        <CheckBox
+                        <androidx.appcompat.widget.AppCompatCheckBox
                             android:id="@+id/cbInterestArtsSports"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:buttonTint="#2E7D32"
+                            android:button="@drawable/selector_checkbox"
                             android:clickable="false"
-                            android:focusable="false" />
+                            android:focusable="false"
+                            app:buttonTint="@null" />
                     </LinearLayout>
 
                     <View
@@ -336,13 +340,14 @@
                                 android:textSize="12sp" />
                         </LinearLayout>
 
-                        <CheckBox
+                        <androidx.appcompat.widget.AppCompatCheckBox
                             android:id="@+id/cbInterestOneDay"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:buttonTint="#2E7D32"
+                            android:button="@drawable/selector_checkbox"
                             android:clickable="false"
-                            android:focusable="false" />
+                            android:focusable="false"
+                            app:buttonTint="@null" />
                     </LinearLayout>
 
                 </LinearLayout>

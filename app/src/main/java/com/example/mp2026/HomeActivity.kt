@@ -162,7 +162,6 @@ class HomeActivity : AuthenticatedActivity() {
             if (hasSession) viewModel.retry()
         }
 
-        // 하단 내비게이션 바 연결 (홈 / 찜한 학원 / 마이페이지)
         val bottomSheet = findViewById<View>(R.id.bottomSheetLayout)
         if (savedInstanceState?.getBoolean("mapExpanded") == true) bottomSheet.visibility = View.GONE
         findViewById<View>(R.id.navHome).setOnClickListener {
@@ -178,6 +177,7 @@ class HomeActivity : AuthenticatedActivity() {
 
         viewModel.state.observe(this, ::render)
         if (savedInstanceState == null) {
+            AcademyAlertChecker.check(this)
             val auth = AuthRepository()
             auth.currentUser?.let { user ->
                 auth.syncProfile(user).addOnFailureListener(this) { error ->
@@ -316,7 +316,7 @@ class HomeActivity : AuthenticatedActivity() {
             map.invalidate()
         }
         (findViewById<RecyclerView>(R.id.rvHomeAcademies).adapter as AcademyAdapter).updateList(state.items)
-        findViewById<TextView>(R.id.tvSearchQuery).text = state.search.keyword.ifBlank { "학원명·지역·관심 분야 검색" }
+        findViewById<TextView>(R.id.tvSearchQuery).text = state.search.keyword.ifBlank { "클래스팟에서 내 클래스 찾기" }
         findViewById<TextView>(R.id.tvHomeResultTitle).text = when {
             state.error != null -> "조회 실패 · 눌러서 재시도"
             state.loading -> "학원을 불러오는 중…"

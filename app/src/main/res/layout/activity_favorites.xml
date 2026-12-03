@@ -4,7 +4,7 @@
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="#F8F9FA"
+    android:background="#FFFFFF"
     android:fitsSystemWindows="true">
 
     <!-- 1. 상단 앱바 -->
@@ -46,6 +46,24 @@
             app:layout_constraintEnd_toEndOf="parent"
             app:layout_constraintStart_toStartOf="parent"
             app:layout_constraintTop_toTopOf="parent" />
+
+        <TextView
+            android:id="@+id/btnDeleteSelectedFavorites"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:background="?attr/selectableItemBackground"
+            android:clickable="true"
+            android:enabled="false"
+            android:focusable="true"
+            android:paddingHorizontal="8dp"
+            android:paddingVertical="4dp"
+            android:text="선택 삭제"
+            android:textColor="#C62828"
+            android:textSize="13sp"
+            android:textStyle="bold"
+            app:layout_constraintBottom_toBottomOf="parent"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintTop_toTopOf="parent" />
     </androidx.constraintlayout.widget.ConstraintLayout>
 
     <!-- 2. 본문 영역 -->
@@ -61,44 +79,14 @@
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toBottomOf="@id/topBarFavorites">
 
-        <!-- AI 비교 리포트 안내 배너 -->
-        <androidx.cardview.widget.CardView
-            android:id="@+id/cardAiBanner"
+        <TextView
+            android:id="@+id/tvAiBannerGuide"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginBottom="14dp"
-            app:cardBackgroundColor="#E8F5E9"
-            app:cardCornerRadius="12dp"
-            app:cardElevation="0dp">
-
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:gravity="center_vertical"
-                android:orientation="horizontal"
-                android:paddingHorizontal="14dp"
-                android:paddingVertical="12dp">
-
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginEnd="10dp"
-                    android:text="✦"
-                    android:textColor="#2E7D32"
-                    android:textSize="17sp"
-                    android:textStyle="bold" />
-
-                <TextView
-                    android:id="@+id/tvAiBannerGuide"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:text="학원을 2개 선택하면 AI 비교 리포트가 생성됩니다."
-                    android:textColor="#2E7D32"
-                    android:textSize="14sp"
-                    android:textStyle="bold" />
-            </LinearLayout>
-        </androidx.cardview.widget.CardView>
+            android:layout_marginBottom="12dp"
+            android:text="비교할 학원 2곳을 선택해 주세요."
+            android:textColor="#777777"
+            android:textSize="13sp" />
 
         <!-- 전체 개수 & 선택 개수 / 선택 삭제 헤더 -->
         <LinearLayout
@@ -122,25 +110,9 @@
                 android:id="@+id/tvSelectedCount"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginEnd="8dp"
                 android:text="0개 선택됨"
                 android:textColor="#2E7D32"
                 android:textSize="14sp"
-                android:textStyle="bold" />
-
-            <TextView
-                android:id="@+id/btnDeleteSelectedFavorites"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:background="?attr/selectableItemBackground"
-                android:clickable="true"
-                android:enabled="false"
-                android:focusable="true"
-                android:paddingHorizontal="8dp"
-                android:paddingVertical="4dp"
-                android:text="선택 삭제"
-                android:textColor="#C62828"
-                android:textSize="13sp"
                 android:textStyle="bold" />
         </LinearLayout>
 
@@ -166,17 +138,6 @@
             android:textColor="#888888"
             android:textSize="14sp"
             android:visibility="gone" />
-
-        <!-- 하단 비교 변경 안내 문구 -->
-        <TextView
-            android:id="@+id/tvCompareHint"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:gravity="center"
-            android:paddingVertical="6dp"
-            android:text="비교할 학원을 바꾸려면 선택을 먼저 해제해 주세요."
-            android:textColor="#888888"
-            android:textSize="12sp" />
     </LinearLayout>
 
     <!-- 3. 하단 AI 비교하기 버튼 영역 -->
@@ -194,15 +155,6 @@
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent">
 
-        <TextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginBottom="8dp"
-            android:gravity="center"
-            android:text="수강료 · 교육과정 · 리뷰를 한눈에 비교해요"
-            android:textColor="#777777"
-            android:textSize="13sp" />
-
         <Button
             android:id="@+id/btnAiCompare"
             android:layout_width="match_parent"
@@ -210,12 +162,12 @@
             android:enabled="false"
             android:insetTop="0dp"
             android:insetBottom="0dp"
-            android:text="2개 학원 AI 비교하기 (0/2)"
+            android:text="비교하기 (0/2)"
             android:textColor="#FFFFFF"
             android:textSize="15sp"
             android:textStyle="bold"
             app:backgroundTint="#2E7D32"
-            app:cornerRadius="12dp" />
+            app:cornerRadius="6dp" />
     </LinearLayout>
 
 </androidx.constraintlayout.widget.ConstraintLayout>

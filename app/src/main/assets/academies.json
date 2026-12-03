@@ -152,7 +152,7 @@
     "tuition": 65000,
     "rating": 4.8,
     "curriculum": "플라워 바스켓 및 꽃다발 플라워 레슨",
-    "가격": "회당 650,000원",
+    "가격": "회당 65,000원",
     "이미지": "https://picsum.photos/seed/oneday2/400/300"
   },
   {
@@ -1452,7 +1452,7 @@
     "이미지": "https://picsum.photos/seed/classpot_194/400/300"
   },
   {
-    "name": "숭실 기기타 앤 우쿨렐레",
+    "name": "숭실 기타 앤 우쿨렐레",
     "category": "예체능",
     "address": "서울 동작구 사당로 13 2층",
     "latitude": 37.4959,
@@ -1461,7 +1461,7 @@
     "rating": 4.8,
     "curriculum": "통기타 일렉기타 우쿨렐레 반주",
     "가격": "월 150,000원",
-    "이미지": "https://picsum.photos/seed/classpot_15/400/300"
+    "이미지": "https://picsum.photos/seed/classpot_195/400/300"
   },
   {
     "name": "상도 드럼 앤 퍼커션",
@@ -1521,7 +1521,6 @@
     "rating": 4.8,
     "curriculum": "1:1 첼로 톤 조율 오케스트라",
     "가격": "월 220,000원",
-    "이미지": "https://picsum.photos/json",
     "이미지": "https://picsum.photos/seed/classpot_200/400/300"
   },
   {

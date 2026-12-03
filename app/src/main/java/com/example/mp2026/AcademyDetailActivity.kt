@@ -1,19 +1,15 @@
 package com.example.mp2026
 
-import android.content.ActivityNotFoundException
-import android.content.ClipData
-import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
-import android.net.Uri
 import android.os.Bundle
 import android.util.Log
+import android.view.View
 import android.widget.Button
 import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.TextView
 import android.widget.Toast
-import androidx.appcompat.app.AlertDialog
 import com.example.mp2026.ui.AuthenticatedActivity
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FieldValue
@@ -58,7 +54,7 @@ class AcademyDetailActivity : AuthenticatedActivity() {
         }
 
         val btnFavorite = findViewById<ImageButton>(R.id.btnFavorite)
-        btnFavorite.alpha = 0.45f
+        showStar(btnFavorite, false)
 
         val ivPhoto = findViewById<ImageView>(R.id.ivAcademyPhoto)
         ivPhoto.contentDescription = "$name 사진"
@@ -71,7 +67,11 @@ class AcademyDetailActivity : AuthenticatedActivity() {
         )
 
         findViewById<TextView>(R.id.tvDetailCategory).text = category
-        findViewById<TextView>(R.id.tvDetailTarget).text = "전 대상"
+        val target = targetLabel("$name $curriculum", category)
+        findViewById<TextView>(R.id.tvDetailTarget).apply {
+            text = target
+            visibility = if (target.isEmpty()) View.GONE else View.VISIBLE
+        }
         findViewById<TextView>(R.id.tvDetailName).text = name
         findViewById<TextView>(R.id.tvDetailRatingMeta).text =
             "★ ${String.format(Locale.KOREA, "%.1f", rating)}  리뷰 ${reviewCount}개"
@@ -96,7 +96,7 @@ class AcademyDetailActivity : AuthenticatedActivity() {
 
         favDocRef?.get()?.addOnSuccessListener { snapshot ->
             isFavorite = snapshot.exists()
-            btnFavorite.alpha = if (isFavorite) 1.0f else 0.45f
+            showStar(btnFavorite, isFavorite)
         }
 
         btnFavorite.setOnClickListener {
@@ -127,10 +127,9 @@ class AcademyDetailActivity : AuthenticatedActivity() {
                 favDocRef.set(favoriteData)
                     .addOnSuccessListener {
                         isFavorite = true
-                        btnFavorite.alpha = 1.0f
+                        showStar(btnFavorite, true)
                         isUpdatingFavorite = false
                         Toast.makeText(this, "$name 을(를) 찜했습니다.", Toast.LENGTH_SHORT).show()
-                        startActivity(Intent(this, FavoritesActivity::class.java))
                     }
                     .addOnFailureListener { e ->
                         isUpdatingFavorite = false
@@ -141,7 +140,7 @@ class AcademyDetailActivity : AuthenticatedActivity() {
                 favDocRef.delete()
                     .addOnSuccessListener {
                         isFavorite = false
-                        btnFavorite.alpha = 0.45f
+                        showStar(btnFavorite, false)
                         isUpdatingFavorite = false
                         Toast.makeText(this, "$name 찜을 해제했습니다.", Toast.LENGTH_SHORT).show()
                     }
@@ -163,29 +162,39 @@ class AcademyDetailActivity : AuthenticatedActivity() {
                 return@setOnClickListener
             }
 
-            AlertDialog.Builder(this)
-                .setTitle("상담 전화 연결")
-                .setMessage("$name\n전화번호: $phone\n\n전화 앱에서 번호가 자동 입력되지 않으면 번호 복사를 눌러 붙여넣어 주세요.")
-                .setPositiveButton("전화 걸기") { _, _ ->
-                    val dialUri = Uri.parse("tel:$cleanedPhone")
-                    try {
-                        startActivity(Intent(Intent.ACTION_DIAL, dialUri))
-                    } catch (_: ActivityNotFoundException) {
-                        Toast.makeText(this, "전화 앱을 열 수 없습니다.", Toast.LENGTH_SHORT).show()
-                    }
-                }
-                .setNeutralButton("번호 복사") { _, _ ->
-                    val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                    val clip = ClipData.newPlainText("학원 전화번호", cleanedPhone)
-                    clipboard.setPrimaryClip(clip)
-                    Toast.makeText(this, "전화번호($phone)가 복사되었습니다.", Toast.LENGTH_SHORT).show()
-                }
-                .setNegativeButton("취소", null)
-                .show()
+            showCallBottomSheet(this, name, phone)
         }
         findViewById<Button>(R.id.btnWriteReview).setOnClickListener {
             ReviewWriteActivity.start(this, docId, name, category)
         }
+    }
+
+    private fun showStar(button: ImageButton, filled: Boolean) {
+        button.imageTintList = null
+        button.setImageResource(if (filled) R.drawable.ic_star_filled else R.drawable.ic_star_outline)
+    }
+
+    private fun targetLabel(text: String, category: String): String {
+        fun has(pattern: String) = Regex(pattern, RegexOption.IGNORE_CASE).containsMatchIn(text)
+
+        if (category == "자격증") {
+            return when {
+                has("공인중개사|사회복지사|요양보호사|직업상담사|지도사|지도자|강사") -> "성인"
+                has("컴퓨터|컴활|코딩|한자|종이접기") -> "전 대상"
+                else -> "학생 · 성인"
+            }
+        }
+        if (has("토익|토스|TOEIC")) return "학생 · 성인"
+
+        val targets = mutableListOf<String>()
+        if (has("유아|유치|유초등")) targets.add("유아")
+        if (has("초등|초중|아동|어린이|유소년|예중")) targets.add("초등")
+        if (has("중등|초중|중고|예고")) targets.add("중등")
+        if (has("고등|중고|고3|수능")) targets.add("고등")
+        if (has("N수|재수")) targets.add("N수")
+        if (has("(?<!음)성인|대학생")) targets.add("성인")
+        if (targets.isEmpty() && category == "원데이클래스") return "전 대상"
+        return targets.joinToString(" · ")
     }
 
     companion object {
