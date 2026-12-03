@@ -10,6 +10,11 @@ service cloud.firestore {
       allow write: if false;
     }
 
+    match /category_images/{docId} {
+      allow read: if signedIn();
+      allow write: if false;
+    }
+
     match /users/{uid} {
       function validProfile() {
         let data = request.resource.data;
@@ -26,6 +31,14 @@ service cloud.firestore {
         && request.resource.data.createdAt == resource.data.createdAt
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['email', 'displayName', 'updatedAt']);
       allow delete, list: if false;
+
+      match /favorites/{docId} {
+        allow read, write: if owner(uid);
+      }
+
+      match /saved_compares/{docId} {
+        allow read, write: if owner(uid);
+      }
     }
 
     // No temporary public ping rule or unimplemented review/role/approval write permissions.

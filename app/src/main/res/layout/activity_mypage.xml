@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <androidx.constraintlayout.widget.ConstraintLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
-    android:fitsSystemWindows="true"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="#F5F7F5">
+    android:background="#F5F7F5"
+    android:fitsSystemWindows="true">
 
     <!-- 상단 앱바 -->
     <androidx.constraintlayout.widget.ConstraintLayout
@@ -120,7 +120,7 @@
                 </LinearLayout>
             </androidx.cardview.widget.CardView>
 
-            <!-- 2. 내 활동 (찜한 학원, 수강 등록 결과, 후기 작성 내역) -->
+            <!-- 2. 내 활동 (찜한 학원, 비교 결과 저장 내역, 후기 작성 내역) -->
             <androidx.cardview.widget.CardView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -144,11 +144,11 @@
                         android:textSize="14sp"
                         android:textStyle="bold" />
 
-                    <!-- 찜(즐겨찾기)한 학원 확인 -->
+                    <!-- 찜(즐겨찾기)한 학원 행 -->
                     <LinearLayout
                         android:id="@+id/btnFavoriteAcademies"
                         android:layout_width="match_parent"
-                        android:layout_height="48dp"
+                        android:layout_height="44dp"
                         android:background="?attr/selectableItemBackground"
                         android:clickable="true"
                         android:focusable="true"
@@ -161,7 +161,8 @@
                             android:layout_weight="1"
                             android:text="찜한 학원 (즐겨찾기)"
                             android:textColor="#1B1B1B"
-                            android:textSize="15sp" />
+                            android:textSize="15sp"
+                            android:textStyle="bold" />
 
                         <TextView
                             android:id="@+id/tvFavoriteCount"
@@ -173,17 +174,28 @@
                             android:textStyle="bold" />
                     </LinearLayout>
 
+                    <!-- 마이페이지 내 찜한 학원 리스트 미리보기 -->
+                    <LinearLayout
+                        android:id="@+id/layoutMyPageFavorites"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp"
+                        android:layout_marginBottom="8dp"
+                        android:background="#F9FBF9"
+                        android:orientation="vertical"
+                        android:padding="10dp" />
+
                     <View
                         android:layout_width="match_parent"
                         android:layout_height="1dp"
                         android:layout_marginVertical="4dp"
                         android:background="#EEEEEE" />
 
-                    <!-- 수강 등록 처리 결과 확인 -->
+                    <!-- 비교 결과 저장 내역 행 -->
                     <LinearLayout
                         android:id="@+id/btnEnrollmentResult"
                         android:layout_width="match_parent"
-                        android:layout_height="48dp"
+                        android:layout_height="44dp"
                         android:background="?attr/selectableItemBackground"
                         android:clickable="true"
                         android:focusable="true"
@@ -196,17 +208,29 @@
                             android:layout_weight="1"
                             android:text="비교 결과 저장 내역"
                             android:textColor="#1B1B1B"
-                            android:textSize="15sp" />
+                            android:textSize="15sp"
+                            android:textStyle="bold" />
 
                         <TextView
                             android:id="@+id/tvEnrollmentSummary"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="확인하기 >"
+                            android:text="0건 >"
                             android:textColor="#2E7D32"
                             android:textSize="14sp"
                             android:textStyle="bold" />
                     </LinearLayout>
+
+                    <!-- 마이페이지 내 비교 결과 내역 리스트 미리보기 -->
+                    <LinearLayout
+                        android:id="@+id/layoutMyPageSavedCompares"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp"
+                        android:layout_marginBottom="8dp"
+                        android:background="#F9FBF9"
+                        android:orientation="vertical"
+                        android:padding="10dp" />
 
                     <View
                         android:layout_width="match_parent"
@@ -267,7 +291,6 @@
                         android:textSize="14sp"
                         android:textStyle="bold" />
 
-                    <!-- 학원 알람 스위치 -->
                     <androidx.appcompat.widget.SwitchCompat
                         android:id="@+id/switchAcademyAlarm"
                         android:layout_width="match_parent"
@@ -283,7 +306,6 @@
                         android:layout_marginVertical="4dp"
                         android:background="#EEEEEE" />
 
-                    <!-- 내 지역/관심 분야 설정 -->
                     <TextView
                         android:id="@+id/btnRegionInterest"
                         android:layout_width="match_parent"

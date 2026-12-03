@@ -11,10 +11,12 @@ import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.TextView
 import android.widget.Toast
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.bumptech.glide.Glide
+import com.google.android.gms.tasks.Tasks
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.ListenerRegistration
@@ -41,6 +43,7 @@ class FavoritesActivity : AppCompatActivity() {
 
     private lateinit var tvFavoriteTotalCount: TextView
     private lateinit var tvSelectedCount: TextView
+    private lateinit var btnDeleteSelectedFavorites: TextView
     private lateinit var tvAiBannerGuide: TextView
     private lateinit var rvFavoriteAcademies: RecyclerView
     private lateinit var tvEmptyFavorites: TextView
@@ -61,6 +64,7 @@ class FavoritesActivity : AppCompatActivity() {
 
         tvFavoriteTotalCount = findViewById(R.id.tvFavoriteTotalCount)
         tvSelectedCount = findViewById(R.id.tvSelectedCount)
+        btnDeleteSelectedFavorites = findViewById(R.id.btnDeleteSelectedFavorites)
         tvAiBannerGuide = findViewById(R.id.tvAiBannerGuide)
         tvEmptyFavorites = findViewById(R.id.tvEmptyFavorites)
         btnAiCompare = findViewById(R.id.btnAiCompare)
@@ -73,6 +77,10 @@ class FavoritesActivity : AppCompatActivity() {
         rvFavoriteAcademies = findViewById<RecyclerView>(R.id.rvFavoriteAcademies).apply {
             layoutManager = LinearLayoutManager(this@FavoritesActivity)
             adapter = this@FavoritesActivity.adapter
+        }
+
+        btnDeleteSelectedFavorites.setOnClickListener {
+            confirmDeleteSelected()
         }
 
         btnAiCompare.setOnClickListener {
@@ -177,6 +185,45 @@ class FavoritesActivity : AppCompatActivity() {
             }
     }
 
+    private fun confirmDeleteSelected() {
+        val targetIds = selectedCompareIds.toList()
+        if (targetIds.isEmpty()) {
+            Toast.makeText(this, "삭제할 학원을 선택해 주세요.", Toast.LENGTH_SHORT).show()
+            return
+        }
+
+        val uid = auth.currentUser?.uid
+        if (uid == null) {
+            Toast.makeText(this, "로그인 후 이용할 수 있습니다.", Toast.LENGTH_SHORT).show()
+            return
+        }
+
+        AlertDialog.Builder(this)
+            .setMessage("선택한 학원 ${targetIds.size}곳을 찜 목록에서 삭제할까요?")
+            .setPositiveButton("삭제") { _, _ ->
+                deleteSelectedFavorites(uid, targetIds)
+            }
+            .setNegativeButton("취소", null)
+            .show()
+    }
+
+    private fun deleteSelectedFavorites(uid: String, idsToDelete: List<String>) {
+        btnDeleteSelectedFavorites.isEnabled = false
+        val favCol = db.collection("users").document(uid).collection("favorites")
+        val deleteTasks = idsToDelete.map { id -> favCol.document(id).delete() }
+
+        Tasks.whenAllComplete(deleteTasks)
+            .addOnSuccessListener {
+                selectedCompareIds.removeAll(idsToDelete.toSet())
+                Toast.makeText(this, "선택한 학원을 삭제했습니다.", Toast.LENGTH_SHORT).show()
+                renderFavoritesUi()
+            }
+            .addOnFailureListener {
+                Toast.makeText(this, "삭제 중 오류가 발생했습니다.", Toast.LENGTH_SHORT).show()
+                renderFavoritesUi()
+            }
+    }
+
     fun toggleCompareSelection(targetId: String) {
         val index = favorites.indexOfFirst { it.id == targetId }
         if (index == -1) return
@@ -205,6 +252,10 @@ class FavoritesActivity : AppCompatActivity() {
 
         tvFavoriteTotalCount.text = "전체 $total"
         tvSelectedCount.text = "${selected}개 선택됨"
+
+        btnDeleteSelectedFavorites.isEnabled = selected > 0
+        btnDeleteSelectedFavorites.alpha = if (selected > 0) 1.0f else 0.4f
+
         btnAiCompare.text = "2개 학원 AI 비교하기 ($selected/2)"
         btnAiCompare.isEnabled = selected == 2
         btnAiCompare.alpha = if (selected == 2) 1.0f else 0.5f

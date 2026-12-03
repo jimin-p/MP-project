@@ -11,6 +11,11 @@ import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.ListenerRegistration
+import java.text.SimpleDateFormat
+import java.util.Locale
 
 data class SavedCompareUi(
     val id: String,
@@ -21,6 +26,10 @@ data class SavedCompareUi(
 )
 
 class SavedComparesActivity : AppCompatActivity() {
+
+    private val db: FirebaseFirestore by lazy { FirebaseFirestore.getInstance() }
+    private val auth: FirebaseAuth by lazy { FirebaseAuth.getInstance() }
+    private var comparesListener: ListenerRegistration? = null
 
     private lateinit var tvSavedCompareCount: TextView
     private lateinit var rvSavedCompares: RecyclerView
@@ -44,7 +53,7 @@ class SavedComparesActivity : AppCompatActivity() {
             items = emptyList(),
             onDeleteClick = { item -> deleteCompare(item.id) },
             onViewDetailClick = { item ->
-                Toast.makeText(this, "${item.academiesTitle} 비교 리포트를 열어요.", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, "${item.academiesTitle} · ${item.summaryText}", Toast.LENGTH_SHORT).show()
             }
         )
 
@@ -56,10 +65,74 @@ class SavedComparesActivity : AppCompatActivity() {
         renderSavedComparesUi()
     }
 
+    override fun onStart() {
+        super.onStart()
+        observeSavedCompares()
+    }
+
+    override fun onStop() {
+        comparesListener?.remove()
+        comparesListener = null
+        super.onStop()
+    }
+
+    private fun observeSavedCompares() {
+        comparesListener?.remove()
+        val uid = auth.currentUser?.uid
+        if (uid == null) {
+            savedCompares.clear()
+            renderSavedComparesUi()
+            return
+        }
+
+        comparesListener = db.collection("users")
+            .document(uid)
+            .collection("saved_compares")
+            .addSnapshotListener { snapshot, error ->
+                if (error != null || snapshot == null) {
+                    renderSavedComparesUi()
+                    return@addSnapshotListener
+                }
+
+                val list = snapshot.documents.map { doc ->
+                    val leftName = (doc.getString("leftAcademyName") ?: "학원 1").trim()
+                    val rightName = (doc.getString("rightAcademyName") ?: "학원 2").trim()
+                    val title = (doc.getString("academiesTitle") ?: "").trim()
+                        .ifEmpty { "$leftName vs $rightName" }
+                    val summary = (doc.getString("summaryText") ?: "AI 비교 리포트").trim()
+                    val category = (doc.getString("category") ?: "AI 비교").trim().ifEmpty { "AI 비교" }
+                    val dateText = doc.getTimestamp("createdAt")?.toDate()?.let {
+                        SimpleDateFormat("yyyy.MM.dd HH:mm", Locale.KOREA).format(it)
+                    } ?: "저장됨"
+
+                    SavedCompareUi(
+                        id = doc.id,
+                        category = category,
+                        savedDateText = dateText,
+                        academiesTitle = title,
+                        summaryText = summary
+                    )
+                }
+
+                savedCompares.clear()
+                savedCompares.addAll(list)
+                renderSavedComparesUi()
+            }
+    }
+
     private fun deleteCompare(id: String) {
-        savedCompares.removeAll { it.id == id }
-        renderSavedComparesUi()
-        Toast.makeText(this, "비교 내역을 삭제했습니다.", Toast.LENGTH_SHORT).show()
+        val uid = auth.currentUser?.uid ?: return
+        db.collection("users")
+            .document(uid)
+            .collection("saved_compares")
+            .document(id)
+            .delete()
+            .addOnSuccessListener {
+                Toast.makeText(this, "비교 내역을 삭제했습니다.", Toast.LENGTH_SHORT).show()
+            }
+            .addOnFailureListener {
+                Toast.makeText(this, "삭제에 실패했습니다.", Toast.LENGTH_SHORT).show()
+            }
     }
 
     private fun renderSavedComparesUi() {

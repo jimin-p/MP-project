@@ -100,7 +100,7 @@
             </LinearLayout>
         </androidx.cardview.widget.CardView>
 
-        <!-- 전체 개수 & 선택 개수 헤더 -->
+        <!-- 전체 개수 & 선택 개수 / 선택 삭제 헤더 -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -122,9 +122,25 @@
                 android:id="@+id/tvSelectedCount"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
+                android:layout_marginEnd="8dp"
                 android:text="0개 선택됨"
                 android:textColor="#2E7D32"
                 android:textSize="14sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/btnDeleteSelectedFavorites"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:background="?attr/selectableItemBackground"
+                android:clickable="true"
+                android:enabled="false"
+                android:focusable="true"
+                android:paddingHorizontal="8dp"
+                android:paddingVertical="4dp"
+                android:text="선택 삭제"
+                android:textColor="#C62828"
+                android:textSize="13sp"
                 android:textStyle="bold" />
         </LinearLayout>
 
