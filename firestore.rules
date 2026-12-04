@@ -19,10 +19,16 @@ service cloud.firestore {
       allow read: if signedIn();
       allow create: if signedIn()
         && request.resource.data.userId == request.auth.uid
+        && request.resource.data.academyId is string
+        && request.resource.data.academyId.size() > 0
+        && reviewId == request.auth.uid + '_' + request.resource.data.academyId
         && request.resource.data.academyName is string
         && request.resource.data.rating is number
         && request.resource.data.content is string;
-      allow update, delete: if signedIn() && resource.data.userId == request.auth.uid;
+      allow update: if owner(resource.data.userId)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['rating', 'content'])
+        && request.resource.data.rating is number && request.resource.data.content is string;
+      allow delete: if owner(resource.data.userId);
     }
 
     match /users/{uid} {

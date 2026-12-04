@@ -191,7 +191,8 @@ class ReviewWriteActivity : AuthenticatedActivity() {
             )
 
             db.collection("reviews")
-                .add(reviewData)
+                .document("${uid}_${academyId}")
+                .set(reviewData)
                 .addOnSuccessListener {
                     Toast.makeText(this, "후기가 등록되었습니다.", Toast.LENGTH_SHORT).show()
                     finish()
@@ -321,8 +322,8 @@ class ReviewWriteActivity : AuthenticatedActivity() {
         starViews.forEachIndexed { index, starView ->
             val filled = index < selectedRating
             starView.setImageResource(
-                if (filled) android.R.drawable.btn_star_big_on
-                else android.R.drawable.btn_star_big_off
+                if (filled) R.drawable.ic_star_filled
+                else R.drawable.ic_star_outline
             )
         }
         tvRatingScoreText.text = if (selectedRating > 0) {

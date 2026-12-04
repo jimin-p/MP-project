@@ -283,7 +283,7 @@
                             android:contentDescription="별점 1점"
                             android:focusable="true"
                             android:padding="4dp"
-                            android:src="@android:drawable/btn_star_big_off" />
+                            android:src="@drawable/ic_star_outline" />
 
                         <ImageView
                             android:id="@+id/ivStar2"
@@ -294,7 +294,7 @@
                             android:contentDescription="별점 2점"
                             android:focusable="true"
                             android:padding="4dp"
-                            android:src="@android:drawable/btn_star_big_off" />
+                            android:src="@drawable/ic_star_outline" />
 
                         <ImageView
                             android:id="@+id/ivStar3"
@@ -305,7 +305,7 @@
                             android:contentDescription="별점 3점"
                             android:focusable="true"
                             android:padding="4dp"
-                            android:src="@android:drawable/btn_star_big_off" />
+                            android:src="@drawable/ic_star_outline" />
 
                         <ImageView
                             android:id="@+id/ivStar4"
@@ -316,7 +316,7 @@
                             android:contentDescription="별점 4점"
                             android:focusable="true"
                             android:padding="4dp"
-                            android:src="@android:drawable/btn_star_big_off" />
+                            android:src="@drawable/ic_star_outline" />
 
                         <ImageView
                             android:id="@+id/ivStar5"
@@ -327,7 +327,7 @@
                             android:contentDescription="별점 5점"
                             android:focusable="true"
                             android:padding="4dp"
-                            android:src="@android:drawable/btn_star_big_off" />
+                            android:src="@drawable/ic_star_outline" />
                     </LinearLayout>
 
                     <TextView

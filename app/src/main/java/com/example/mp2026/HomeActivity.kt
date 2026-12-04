@@ -814,7 +814,7 @@ class HomeActivity : AuthenticatedActivity() {
     private fun toast(message: String) = Toast.makeText(this, message, Toast.LENGTH_LONG).show()
 
     companion object {
-        private const val LABEL_ZOOM = 15.5
+        private const val LABEL_ZOOM = 19
         private const val EXTRA_FOCUS_LAT = "extra_focus_lat"
         private const val EXTRA_FOCUS_LON = "extra_focus_lon"
         private const val EXTRA_FOCUS_NAME = "extra_focus_name"
