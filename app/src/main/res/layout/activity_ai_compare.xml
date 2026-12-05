@@ -64,8 +64,15 @@
             android:padding="16dp" />
     </ScrollView>
 
+    <LinearLayout
+        android:id="@+id/questionControls"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:visibility="gone">
+
     <HorizontalScrollView
-        android:id="@+id/scrollQuestions"
+
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:paddingVertical="8dp"
@@ -78,5 +85,32 @@
             android:orientation="horizontal"
             android:paddingHorizontal="12dp" />
     </HorizontalScrollView>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:paddingHorizontal="12dp"
+            android:paddingBottom="8dp">
+            <EditText
+                android:id="@+id/customQuestion"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:hint="학원에 대해 질문해 주세요"
+                android:inputType="textMultiLine"
+                android:scrollHorizontally="false"
+                android:maxLines="6"
+                android:imeOptions="actionSend"
+                android:maxLength="1000"
+                android:textSize="14sp" />
+            <Button
+                android:id="@+id/sendQuestion"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="전송"
+                app:backgroundTint="#2E7D32" />
+        </LinearLayout>
+    </LinearLayout>
 
 </LinearLayout>

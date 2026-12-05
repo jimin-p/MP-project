@@ -82,7 +82,7 @@ class AiCompareActivity : AuthenticatedActivity() {
     private lateinit var layoutChat: LinearLayout
     private lateinit var scrollChat: ScrollView
     private lateinit var layoutQuestions: LinearLayout
-    private lateinit var scrollQuestions: View
+    private lateinit var questionControls: View
 
     private var academies: List<Academy> = emptyList()
     private var coords: Coordinates? = null
@@ -108,12 +108,26 @@ class AiCompareActivity : AuthenticatedActivity() {
         layoutChat = findViewById(R.id.layoutChat)
         scrollChat = findViewById(R.id.scrollChat)
         layoutQuestions = findViewById(R.id.layoutQuestions)
-        scrollQuestions = findViewById(R.id.scrollQuestions)
+        questionControls = findViewById(R.id.questionControls)
 
         findViewById<View>(R.id.btnBackAiCompare).setOnClickListener { finish() }
         findViewById<View>(R.id.btnPickAcademies).setOnClickListener { pickAcademies() }
 
         createQuestions()
+        val input = findViewById<android.widget.EditText>(R.id.customQuestion)
+        fun send() {
+            val question = input.text.toString().trim()
+            if (question.isEmpty()) return
+            if (submitQuestion(question)) input.text.clear()
+            else Toast.makeText(this, "잠시 후 전송해 주세요.", Toast.LENGTH_SHORT).show()
+        }
+        findViewById<View>(R.id.sendQuestion).setOnClickListener { send() }
+        input.setOnEditorActionListener { _, action, _ ->
+            if (action == android.view.inputmethod.EditorInfo.IME_ACTION_SEND) {
+                send()
+                true
+            } else false
+        }
 
         val ids = intent.getStringArrayListExtra(EXTRA_ACADEMY_IDS).orEmpty().ifEmpty {
             listOfNotNull(
@@ -196,7 +210,7 @@ class AiCompareActivity : AuthenticatedActivity() {
         savedTable = null
         distanceCells = emptyList()
         conversation.clear()
-        scrollQuestions.visibility = View.GONE
+        questionControls.visibility = View.GONE
     }
 
     private fun showEmpty(message: String) {
@@ -210,7 +224,7 @@ class AiCompareActivity : AuthenticatedActivity() {
     }
 
     private fun createQuestions() {
-        scrollQuestions.visibility = View.GONE
+        questionControls.visibility = View.GONE
         val questions: List<Pair<String, () -> String>> = listOf(
             "어느 학원을 가장 추천해요?" to ::answerRecommend,
             "수강료가 가장 저렴한 곳은 어디예요?" to ::answerFee,
@@ -225,24 +239,7 @@ class AiCompareActivity : AuthenticatedActivity() {
                 }
                 setPadding(dp(14), dp(8), dp(14), dp(8))
                 setOnClickListener {
-                    if (academies.size < 2 || pendingReply?.isActive == true || locating) return@setOnClickListener
-                    val request = loadRequest
-                    val reply = {
-                        if (request == loadRequest) {
-                            val fallback = answer()
-                            pendingReply = lifecycleScope.launch {
-                                val text = comparisonReply(question, fallback)
-                                if (request == loadRequest) {
-                                    addBotMessage(text)
-                                    conversation.add(mapOf("q" to question, "a" to text))
-                                    markUnsaved()
-                                }
-                            }
-                        }
-                    }
-                    addBubble(question, true)
-                    val needsLocation = question.contains("위치") || question.contains("추천")
-                    if (needsLocation) withLocation { reply() } else reply()
+                    submitQuestion(question, answer)
                 }
             }
             layoutQuestions.addView(chip, LinearLayout.LayoutParams(-2, -2).apply {
@@ -251,13 +248,37 @@ class AiCompareActivity : AuthenticatedActivity() {
         }
     }
 
-    private suspend fun comparisonReply(question: String, fallback: String): String {
-        val fallbackList = fallback.lineSequence().filter { it.isNotBlank() }.joinToString("\n") { "• $it" }
-        if (!BuildConfig.AI_COMPARE_ENABLED) return fallbackList
+    private fun submitQuestion(question: String, answer: (() -> String)? = null): Boolean {
+        if (academies.size < 2 || pendingReply?.isActive == true || locating) return false
+        val request = loadRequest
+        val reply = {
+            if (request == loadRequest) {
+                val fallback = answer?.invoke()
+                pendingReply = lifecycleScope.launch {
+                    val text = comparisonReply(question, fallback)
+                    if (request == loadRequest) {
+                        addBotMessage(text)
+                        conversation.add(mapOf("q" to question, "a" to text))
+                        markUnsaved()
+                    }
+                }
+            }
+        }
+        addBubble(question, true)
+        val needsLocation = question.contains("위치") || question.contains("추천") || question.contains("거리") || question.contains("가까")
+        if (needsLocation) withLocation { reply() } else reply()
+        return true
+    }
+
+    private suspend fun comparisonReply(question: String, fallback: String?): String {
+        val fallbackList = fallback?.lineSequence()?.filter { it.isNotBlank() }?.joinToString("\n") { "• $it" }
+        if (!BuildConfig.AI_COMPARE_ENABLED) return fallbackList ?: "• 지금은 직접 입력한 질문에 답변할 수 없어요."
         val facts = org.json.JSONArray()
         for (academy in academies) {
             facts.put(org.json.JSONObject().apply {
                 put("학원", academy.name)
+                put("주소", academy.address)
+                distance(academy)?.let { put("현재 위치에서 직선거리", distanceText(it)) }
                 put("분야", academy.category)
                 put("수강료", feeText(academy))
                 put("평점", ratingText(academy))
@@ -273,7 +294,7 @@ class AiCompareActivity : AuthenticatedActivity() {
             인사말이나 'AI 비교' 같은 제목은 생략하세요. 각 항목은 새 줄에서 '• '로 시작하고 짧은 한 문장으로 작성하세요.
             답이 간단하면 한 항목으로 마치고, 같은 결론을 반복하지 마세요.
             학원 자료: $facts
-            앱에서 계산한 비교 결과: $fallback
+            앱에서 계산한 비교 결과: ${fallback.orEmpty()}
             질문: $question
         """.trimIndent()
         val reply = try {
@@ -283,6 +304,7 @@ class AiCompareActivity : AuthenticatedActivity() {
         } catch (_: Exception) {
             null
         }
+        if (reply.isNullOrEmpty() && fallbackList == null) return "• 답변을 받지 못했어요. 잠시 후 다시 질문해 주세요."
         return if (reply.isNullOrEmpty()) "• AI 응답을 받지 못해 기본 비교 결과를 보여드려요.\n$fallbackList"
         else reply
     }
@@ -488,7 +510,7 @@ class AiCompareActivity : AuthenticatedActivity() {
         addBotMessage("궁금한 점을 아래에서 골라 물어보세요.")
         saveButton = addTextButton("비교 결과 저장") { saveCompareResult() }
 
-        scrollQuestions.visibility = View.VISIBLE
+        questionControls.visibility = View.VISIBLE
         scrollChat.post { scrollChat.scrollTo(0, 0) }
 
         val request = loadRequest
@@ -783,7 +805,7 @@ class AiCompareActivity : AuthenticatedActivity() {
                     saveButton = addTextButton("저장 완료") { saveCompareResult() }.apply {
                         isEnabled = false
                     }
-                    scrollQuestions.visibility = View.VISIBLE
+                    questionControls.visibility = View.VISIBLE
                     scrollChat.post { scrollChat.scrollTo(0, 0) }
                 }
             }
