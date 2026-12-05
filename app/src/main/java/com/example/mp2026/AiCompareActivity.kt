@@ -88,7 +88,7 @@ class AiCompareActivity : AuthenticatedActivity() {
     private var coords: Coordinates? = null
     private var loadRequest = 0
 
-    private val conversation = mutableListOf<Map<String, String>>()
+    private val unsavedTurns = mutableListOf<Map<String, String>>()
     private var distanceCells: List<TextView> = emptyList()
     private var saveButton: TextView? = null
     private var savedDocId: String? = null
@@ -143,7 +143,8 @@ class AiCompareActivity : AuthenticatedActivity() {
         } else if (ids.size >= 2) {
             loadAcademies(ids.take(4))
         } else {
-            showEmpty("찜한 학원 2~4곳을 선택해 비교해 보세요.")
+            showEmpty("학원을 선택하면 새 비교를 시작해요.")
+            if (savedInstanceState == null) pickAcademies()
         }
     }
 
@@ -209,7 +210,7 @@ class AiCompareActivity : AuthenticatedActivity() {
         savedDocId = null
         savedTable = null
         distanceCells = emptyList()
-        conversation.clear()
+        unsavedTurns.clear()
         questionControls.visibility = View.GONE
     }
 
@@ -258,8 +259,8 @@ class AiCompareActivity : AuthenticatedActivity() {
                     val text = comparisonReply(question, fallback)
                     if (request == loadRequest) {
                         addBotMessage(text)
-                        conversation.add(mapOf("q" to question, "a" to text))
-                        markUnsaved()
+                        unsavedTurns.add(mapOf("id" to java.util.UUID.randomUUID().toString(), "q" to question, "a" to text))
+                        saveCompareResult()
                     }
                 }
             }
@@ -710,24 +711,17 @@ class AiCompareActivity : AuthenticatedActivity() {
                 feeNotice()
     }
 
-    private fun markUnsaved() {
-        saveButton?.apply {
-            isEnabled = true
-            text = if (savedDocId == null) "비교 결과 저장" else "추가한 대화 저장"
-        }
-        scrollChat.post { scrollChat.smoothScrollTo(0, layoutChat.height) }
-    }
-
     private fun saveCompareResult() {
         val uid = auth.currentUser?.uid ?: return
         val button = saveButton ?: return
         if (academies.size < 2) return
+        button.text = "저장 중…"
         button.isEnabled = false
 
         val request = loadRequest
         val collection = db.collection("users").document(uid).collection("saved_compares")
-        val target = collection.document()
-        val previousId = savedDocId
+        val target = savedDocId?.let { collection.document(it) } ?: collection.document()
+        savedDocId = target.id
         val payload = hashMapOf(
             "leftAcademyId" to academies[0].id,
             "leftAcademyName" to academies[0].name,
@@ -746,19 +740,20 @@ class AiCompareActivity : AuthenticatedActivity() {
                     "curriculum" to it.curriculum
                 )
             }),
-            "conversation" to conversation.toList(),
             "createdAt" to FieldValue.serverTimestamp()
         )
-        val count = conversation.size
+        val turns = unsavedTurns.toList()
+        if (turns.isNotEmpty()) payload["conversation"] = FieldValue.arrayUnion(*turns.toTypedArray())
 
-        target.set(payload)
+        target.set(payload, com.google.firebase.firestore.SetOptions.merge())
             .addOnSuccessListener(this) {
-                previousId?.let { collection.document(it).delete() }
                 if (request != loadRequest) return@addOnSuccessListener
-                savedDocId = target.id
-                if (conversation.size == count) button.text = "저장 완료" else markUnsaved()
+                unsavedTurns.removeAll(turns.toSet())
+                if (unsavedTurns.isEmpty()) button.text = "저장 완료"
             }
             .addOnFailureListener(this) { e ->
+                if (request != loadRequest) return@addOnFailureListener
+                button.text = "다시 저장"
                 button.isEnabled = true
                 Toast.makeText(this, "저장 실패: ${e.localizedMessage}", Toast.LENGTH_LONG).show()
             }
@@ -793,7 +788,6 @@ class AiCompareActivity : AuthenticatedActivity() {
                     val answer = it["a"]?.toString().orEmpty()
                     addBubble(question, true)
                     addBotMessage(answer)
-                    conversation.add(mapOf("q" to question, "a" to answer))
                 }
                 savedDocId = savedId
                 savedTable = table

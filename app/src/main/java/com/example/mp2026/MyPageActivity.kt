@@ -29,12 +29,10 @@ class MyPageActivity : AuthenticatedActivity() {
     private val firebaseAuth: FirebaseAuth by lazy { FirebaseAuth.getInstance() }
 
     private var favoritesListener: ListenerRegistration? = null
-    private var savedComparesListener: ListenerRegistration? = null
     private var reviewsListener: ListenerRegistration? = null
 
     private var noticeView: View? = null
     private lateinit var tvFavoriteCount: TextView
-    private lateinit var tvEnrollmentSummary: TextView
     private lateinit var tvReviewCount: TextView
 
     override fun onStart() {
@@ -53,8 +51,6 @@ class MyPageActivity : AuthenticatedActivity() {
     override fun onStop() {
         favoritesListener?.remove()
         favoritesListener = null
-        savedComparesListener?.remove()
-        savedComparesListener = null
         reviewsListener?.remove()
         reviewsListener = null
         super.onStop()
@@ -65,7 +61,6 @@ class MyPageActivity : AuthenticatedActivity() {
         setContentView(R.layout.activity_mypage)
 
         tvFavoriteCount = findViewById(R.id.tvFavoriteCount)
-        tvEnrollmentSummary = findViewById(R.id.tvEnrollmentSummary)
         tvReviewCount = findViewById(R.id.tvReviewCount)
 
         findViewById<ImageButton>(R.id.btnBackToMain).setOnClickListener {
@@ -80,9 +75,6 @@ class MyPageActivity : AuthenticatedActivity() {
             startActivity(Intent(this, FavoritesActivity::class.java))
         }
 
-        findViewById<View>(R.id.btnEnrollmentResult).setOnClickListener {
-            startActivity(Intent(this, SavedComparesActivity::class.java))
-        }
 
         findViewById<View>(R.id.btnReviewHistory).setOnClickListener {
             startActivity(Intent(this, MyReviewsActivity::class.java))
@@ -160,13 +152,11 @@ class MyPageActivity : AuthenticatedActivity() {
 
     private fun observeMyPageActivity() {
         favoritesListener?.remove()
-        savedComparesListener?.remove()
         reviewsListener?.remove()
 
         val uid = firebaseAuth.currentUser?.uid
         if (uid == null) {
             tvFavoriteCount.text = "0곳 >"
-            tvEnrollmentSummary.text = "0건 >"
             tvReviewCount.text = "0건 >"
             return
         }
@@ -179,11 +169,6 @@ class MyPageActivity : AuthenticatedActivity() {
                 tvFavoriteCount.text = "${snapshot.size()}곳 >"
             }
 
-        savedComparesListener = userRef.collection("saved_compares")
-            .addSnapshotListener { snapshot, error ->
-                if (error != null || snapshot == null) return@addSnapshotListener
-                tvEnrollmentSummary.text = "${snapshot.size()}건 >"
-            }
 
         reviewsListener = db.collection("reviews")
             .whereEqualTo("userId", uid)

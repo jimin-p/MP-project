@@ -8,7 +8,7 @@ import android.widget.Button
 import android.widget.ImageButton
 import android.widget.TextView
 import android.widget.Toast
-import androidx.appcompat.app.AppCompatActivity
+import com.example.mp2026.ui.AuthenticatedActivity
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.google.firebase.auth.FirebaseAuth
@@ -26,7 +26,7 @@ data class SavedCompareUi(
     val summaryText: String
 )
 
-class SavedComparesActivity : AppCompatActivity() {
+class SavedComparesActivity : AuthenticatedActivity() {
 
     private val db: FirebaseFirestore by lazy { FirebaseFirestore.getInstance() }
     private val auth: FirebaseAuth by lazy { FirebaseAuth.getInstance() }
@@ -61,7 +61,7 @@ class SavedComparesActivity : AppCompatActivity() {
             adapter = this@SavedComparesActivity.adapter
         }
 
-        renderSavedComparesUi()
+        findViewById<View>(R.id.startComparison).setOnClickListener { AiCompareActivity.start(this) }
     }
 
     override fun onStart() {
@@ -89,7 +89,7 @@ class SavedComparesActivity : AppCompatActivity() {
             .collection("saved_compares")
             .addSnapshotListener { snapshot, error ->
                 if (error != null || snapshot == null) {
-                    renderSavedComparesUi()
+                    Toast.makeText(this, "비교 내역을 불러오지 못했어요.", Toast.LENGTH_SHORT).show()
                     return@addSnapshotListener
                 }
 
@@ -158,6 +158,7 @@ class SavedComparesActivity : AppCompatActivity() {
 
     private fun renderSavedComparesUi() {
         val count = savedCompares.size
+        tvSavedCompareCount.visibility = if (count > 0) View.VISIBLE else View.GONE
         tvSavedCompareCount.text = "저장된 AI 비교 리포트 ${count}건"
 
         if (count == 0) {
