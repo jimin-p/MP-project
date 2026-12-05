@@ -4,12 +4,16 @@ plugins {
 }
 
 android {
+    buildFeatures { buildConfig = true }
     namespace = "com.example.mp2026"
     compileSdk {
         version = release(37)
     }
 
     defaultConfig {
+        // Enable only after confirming the Firebase project has no billing account.
+        val sparkConfirmed = providers.gradleProperty("aiCompareSparkConfirmed").orNull == "true"
+        buildConfigField("boolean", "AI_COMPARE_ENABLED", sparkConfirmed.toString())
         applicationId = "com.example.mp2026"
         minSdk = 24
         targetSdk = 37
@@ -51,6 +55,9 @@ dependencies {
     androidTestImplementation(libs.androidx.junit)
     implementation(platform("com.google.firebase:firebase-bom:34.7.0"))
     implementation("com.google.firebase:firebase-auth")
+    implementation("com.google.firebase:firebase-ai")
+    debugImplementation("com.google.firebase:firebase-appcheck-debug")
+    implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.6.1")
     implementation("com.google.firebase:firebase-firestore")
     implementation("androidx.lifecycle:lifecycle-viewmodel-ktx:2.6.1")
     implementation("androidx.lifecycle:lifecycle-livedata-ktx:2.6.1")
