@@ -31,6 +31,15 @@ service cloud.firestore {
       allow delete: if owner(resource.data.userId);
     }
 
+    match /phoneContacts/{uid} {
+      allow create: if owner(uid) && request.resource.data.keys().hasOnly(["email", "phoneNumber"])
+        && request.resource.data.email == request.auth.token.email
+        && request.resource.data.phoneNumber.matches("^[+][1-9][0-9]{7,14}$");
+      allow list: if signedIn() && request.auth.token.phone_number == resource.data.phoneNumber
+        && request.query.limit <= 2;
+      allow delete: if owner(uid);
+    }
+
     match /users/{uid} {
       function validProfile() {
         let data = request.resource.data;

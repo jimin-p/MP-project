@@ -31,12 +31,14 @@ class SignUpActivity : AppCompatActivity() {
         email.imeHintLocales = android.os.LocaleList(java.util.Locale.ENGLISH)
         val password = findViewById<EditText>(R.id.etSignUpPassword)
         val confirm = findViewById<EditText>(R.id.etSignUpConfirm)
+        val phone = findViewById<EditText>(R.id.etSignUpPhone)
         val submit = findViewById<Button>(R.id.btnCreateAccount)
         val back = findViewById<Button>(R.id.btnBackToLogin)
         val error = findViewById<TextView>(R.id.tvSignUpError)
         back.setOnClickListener { finish() }
         submit.setOnClickListener {
             email.error = null; password.error = null; confirm.error = null
+            val number = com.example.mp2026.data.PhoneAccounts.number(phone.text.toString())
             when {
                 !Patterns.EMAIL_ADDRESS.matcher(email.text.toString().trim()).matches() -> {
                     email.error = "올바른 이메일을 입력해 주세요."; email.requestFocus()
@@ -47,7 +49,11 @@ class SignUpActivity : AppCompatActivity() {
                 password.text.toString() != confirm.text.toString() -> {
                     confirm.error = "비밀번호가 일치하지 않습니다."; confirm.requestFocus()
                 }
-                else -> model.authenticate(email.text.toString(), password.text.toString(), create = true)
+                number == null -> {
+                    phone.error = "휴대전화 번호를 확인해 주세요."
+                    phone.requestFocus()
+                }
+                else -> model.authenticate(email.text.toString(), password.text.toString(), number)
             }
         }
         model.state.observe(this) { state ->

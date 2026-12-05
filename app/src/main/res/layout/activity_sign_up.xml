@@ -27,6 +27,10 @@
         <EditText android:id="@+id/etSignUpConfirm" android:layout_width="match_parent" android:layout_height="56dp"
             android:hint="비밀번호를 다시 입력해 주세요" android:inputType="textPassword" android:saveEnabled="false"
             android:autofillHints="newPassword" android:singleLine="true" android:textColor="#111111" android:textColorHint="#777777" />
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:text="휴대전화 번호" android:labelFor="@id/etSignUpPhone" android:layout_marginTop="20dp" />
+        <EditText android:id="@+id/etSignUpPhone" android:layout_width="match_parent" android:layout_height="56dp"
+            android:hint="010-1234-5678" android:inputType="phone" android:autofillHints="phone" />
         <TextView android:id="@+id/tvSignUpError" android:layout_width="match_parent" android:layout_height="wrap_content"
             android:textColor="#B3261E" android:accessibilityLiveRegion="polite" android:layout_marginTop="16dp" android:visibility="gone" />
         <Button android:id="@+id/btnCreateAccount" android:layout_width="match_parent" android:layout_height="56dp"

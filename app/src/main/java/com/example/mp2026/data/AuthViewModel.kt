@@ -5,16 +5,16 @@ import androidx.lifecycle.LiveData
 import androidx.lifecycle.MutableLiveData
 import androidx.lifecycle.ViewModel
 
-data class AuthUiState(val busy: Boolean = false, val signedIn: Boolean = false, val message: String? = null)
+data class AuthUiState(val busy: Boolean = false, val signedIn: Boolean = false, val message: String? = null, val recoveredEmail: String? = null)
 
 class AuthViewModel : ViewModel() {
     private val repository = AuthRepository()
     private val mutableState = MutableLiveData(AuthUiState())
     val state: LiveData<AuthUiState> = mutableState
-    fun authenticate(email: String, password: String, create: Boolean) {
+    fun authenticate(email: String, password: String, phoneNumber: String? = null) {
         if (mutableState.value!!.busy) return
         mutableState.value = AuthUiState(busy = true)
-        val task = if (create) repository.signUp(email, password) else repository.signIn(email, password)
+        val task = if (phoneNumber != null) repository.signUp(email, password, phoneNumber) else repository.signIn(email, password)
         task.addOnCompleteListener { result ->
             if (result.isSuccessful) {
                 mutableState.value = AuthUiState(signedIn = true)
@@ -25,6 +25,23 @@ class AuthViewModel : ViewModel() {
             }
         }
     }
+    fun findEmail(number: String) {
+        if (mutableState.value!!.busy) return
+        mutableState.value = AuthUiState(busy = true)
+        PhoneAccounts.find(number).addOnCompleteListener { task ->
+            mutableState.value = if (!task.isSuccessful) {
+                AuthUiState(message = "가입 정보를 불러오지 못했어요.")
+            } else {
+                val matches = task.result.documents
+                when (matches.size) {
+                    0 -> AuthUiState(message = "이 기기에서 해당 번호로 가입한 기록이 없어요.")
+                    1 -> AuthUiState(recoveredEmail = matches.first().getString("email"))
+                    else -> AuthUiState(message = "같은 번호로 가입한 계정이 여러 개예요.")
+                }
+            }
+        }
+    }
+
     fun resetPassword(email: String) {
         if (mutableState.value!!.busy) return
         mutableState.value = AuthUiState(busy = true)
@@ -34,5 +51,5 @@ class AuthViewModel : ViewModel() {
             else BackendErrors.message(task.exception ?: IllegalStateException()))
         }
     }
-    fun consumeMessage() { mutableState.value = mutableState.value!!.copy(message = null) }
+    fun consumeMessage() { mutableState.value = mutableState.value!!.copy(message = null, recoveredEmail = null) }
 }

@@ -17,8 +17,19 @@ class AuthRepository(
     fun signIn(email: String, password: String): Task<AuthResult> =
         auth.signInWithEmailAndPassword(email.trim(), password)
 
-    fun signUp(email: String, password: String): Task<AuthResult> =
-        auth.createUserWithEmailAndPassword(email.trim(), password)
+    fun signUp(email: String, password: String, phoneNumber: String): Task<AuthResult> =
+        auth.createUserWithEmailAndPassword(email.trim(), password).onSuccessTask { result ->
+            val user = requireNotNull(result.user)
+            db.collection("phoneContacts").document(user.uid)
+                .set(mapOf("phoneNumber" to phoneNumber, "email" to user.email))
+                .continueWithTask { write ->
+                    if (write.isSuccessful) Tasks.forResult(result)
+                    else user.delete().continueWith<AuthResult> {
+                        auth.signOut()
+                        throw write.exception ?: IllegalStateException()
+                    }
+                }
+        }
 
     fun resetPassword(email: String): Task<Void> = auth.sendPasswordResetEmail(email.trim())
 

@@ -242,6 +242,13 @@ class MyPageActivity : AuthenticatedActivity() {
             return
         }
 
+        db.collection("phoneContacts").document(uid).delete().addOnFailureListener {
+            Toast.makeText(this, "전화번호 정보를 삭제하지 못했어요. 다시 시도해 주세요.", Toast.LENGTH_SHORT).show()
+        }.addOnSuccessListener { deleteAccountProfile(currentUser) }
+    }
+
+    private fun deleteAccountProfile(currentUser: com.google.firebase.auth.FirebaseUser) {
+        val uid = currentUser.uid
         db.collection("users").document(uid)
             .delete()
             .addOnCompleteListener {
