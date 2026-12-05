@@ -41,6 +41,7 @@ class MyPageActivity : AuthenticatedActivity() {
         super.onStart()
         val authRepo = AuthRepository()
         val user = authRepo.currentUser ?: return
+        ProfilePhoto.show(findViewById(R.id.myPagePhoto), user.uid)
         val label = findViewById<TextView>(R.id.tvUserId)
         label.text = "불러오는 중…"
         authRepo.profileId(user).addOnSuccessListener(this) { label.text = it }
